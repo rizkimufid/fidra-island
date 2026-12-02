@@ -24,9 +24,12 @@ pub fn query_system_status() -> SystemStatus {
 }
 
 /// Positions the window at `(0, 0)` on non-Windows targets.
-pub fn position_overlay(window: &slint::Window) {
+fn position_overlay(window: &slint::Window) {
     window.set_position(slint::PhysicalPosition::new(0, 0));
 }
+
+/// No-op hit-test change notification on non-Windows targets.
+pub fn notify_hit_test_changed() {}
 
 /// No-op overlay visibility toggle on non-Windows targets.
 pub fn set_overlay_visible(_visible: bool) {}
@@ -39,8 +42,15 @@ pub fn set_launch_at_startup(_enabled: bool) -> Result<(), String> {
 /// No-op log folder opener on non-Windows targets.
 pub fn open_logs_dir(_path: &Path) {}
 
-/// No-op tray and window subclass setup on non-Windows targets.
-pub fn setup_window_and_tray(_tray_tx: mpsc::Sender<TrayAction>) {}
+/// Positions the window and completes no-op overlay initialization on non-Windows targets.
+pub fn try_init_overlay(
+    window: &slint::Window,
+    _tray_tx: &mut Option<mpsc::Sender<TrayAction>>,
+    _workspace_cb: &mut Option<super::WorkspaceCallback>,
+) -> bool {
+    position_overlay(window);
+    true
+}
 
 /// No-op tray removal on non-Windows targets.
 pub fn remove_tray_icon() {}

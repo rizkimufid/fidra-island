@@ -101,6 +101,7 @@ pub(crate) fn push_prayer_schedule(window: &MainWindow, geo: GeoLocation) {
     window.set_prayer_name(p_status.next_name.into());
     window.set_prayer_countdown(p_status.countdown_str.into());
     window.set_prayer_alert(p_status.is_alert);
+    platform::set_prayer_alert(p_status.is_alert);
 
     let rows: Vec<PrayerRow> = schedule_items
         .into_iter()
@@ -155,6 +156,7 @@ pub(crate) fn update_system_status(
             window.set_prayer_name(p_status.next_name.into());
             window.set_prayer_countdown(p_status.countdown_str.into());
             window.set_prayer_alert(p_status.is_alert);
+            platform::set_prayer_alert(p_status.is_alert);
 
             let rows: Vec<PrayerRow> = schedule_items
                 .into_iter()

@@ -1,6 +1,6 @@
 # ADR-0003: Fixed Transparent Viewport with DPI-Aware Win32 `WM_NCHITTEST`
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0008](0008-cross-process-layered-click-through.md)
 - **Date:** 2026-11-25
 
 ## Context

@@ -45,9 +45,9 @@ export component PlayerColumn inherits VerticalLayout {
             opacity: root.is-expanded ? 1.0 : 0.0;
 
             animate y, opacity {
-                delay: root.is-expanded ? 60ms : 0ms;
-                duration: root.is-expanded ? 320ms : 120ms;
-                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+                delay: root.is-expanded ? 35ms : 0ms;
+                duration: root.is-expanded ? 300ms : 120ms;
+                easing: root.is-expanded ? cubic-bezier(0.34, 1.32, 0.64, 1.0) : cubic-bezier(0.22, 1.0, 0.36, 1.0);
             }
 
             Rectangle {
@@ -117,9 +117,9 @@ export component PlayerColumn inherits VerticalLayout {
             opacity: root.is-expanded ? 1.0 : 0.0;
 
             animate y, opacity {
-                delay: root.is-expanded ? 110ms : 0ms;
-                duration: root.is-expanded ? 340ms : 120ms;
-                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+                delay: root.is-expanded ? 75ms : 0ms;
+                duration: root.is-expanded ? 320ms : 120ms;
+                easing: root.is-expanded ? cubic-bezier(0.34, 1.32, 0.64, 1.0) : cubic-bezier(0.22, 1.0, 0.36, 1.0);
             }
 
             Text {
@@ -184,9 +184,9 @@ export component PlayerColumn inherits VerticalLayout {
             opacity: root.is-expanded ? 1.0 : 0.0;
 
             animate y, opacity {
-                delay: root.is-expanded ? 150ms : 0ms;
-                duration: root.is-expanded ? 360ms : 120ms;
-                easing: cubic-bezier(0.34, 1.35, 0.64, 1.0);
+                delay: root.is-expanded ? 110ms : 0ms;
+                duration: root.is-expanded ? 340ms : 120ms;
+                easing: root.is-expanded ? cubic-bezier(0.34, 1.38, 0.64, 1.0) : cubic-bezier(0.22, 1.0, 0.36, 1.0);
             }
 
             prev-btn := IconButton {

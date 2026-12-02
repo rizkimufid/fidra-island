@@ -1,6 +1,9 @@
 //! Platform abstraction layer for windowing, hit-testing, system tray,
 //! auto-start registration, COM initialization, and system telemetry.
 
+mod contour;
+pub use contour::{is_point_in_island_contour, HitTestState};
+
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
@@ -15,7 +18,6 @@ pub const COMPACT_LYRIC_MIN_WIDTH: f32 = 280.0;
 /// Maximum logical compact island width when displaying a synced lyric line.
 pub const COMPACT_LYRIC_MAX_WIDTH: f32 = 420.0;
 /// Logical expanded island width (player-only).
-#[allow(dead_code)]
 pub const EXPANDED_WIDTH: i32 = 320;
 /// Logical expanded island width (2-column player + lyrics).
 pub const EXPANDED_LYRICS_WIDTH: i32 = 610;
@@ -25,6 +27,21 @@ pub const COMPACT_HEIGHT: i32 = 38;
 pub const EXPANDED_HEIGHT: i32 = 184;
 /// Horizontal width of each tangential top-edge ear flare.
 pub const EAR_FLARE_WIDTH: i32 = 14;
+/// Bottom corner radius in compact mode (logical px).
+pub const COMPACT_CORNER_RADIUS: i32 = 19;
+/// Bottom corner radius in expanded mode (logical px).
+pub const EXPANDED_CORNER_RADIUS: i32 = 26;
+/// Logical tucked micro-sliver width when a maximized window covers the screen.
+pub const TUCKED_WIDTH: i32 = 116;
+/// Logical tucked micro-sliver height.
+pub const TUCKED_HEIGHT: i32 = 6;
+/// Bottom corner radius in tucked mode (logical px).
+pub const TUCKED_CORNER_RADIUS: i32 = 5;
+/// Horizontal width of each ear flare in tucked mode (logical px).
+pub const TUCKED_EAR_FLARE_WIDTH: i32 = 6;
+
+/// Callback invoked when the primary display transitions between windowed and maximized/fullscreen.
+pub type WorkspaceCallback = Box<dyn Fn(bool) + Send + Sync + 'static>;
 
 /// Actions triggered by the native system tray icon and context menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +73,8 @@ static IS_EXPANDED: AtomicBool = AtomicBool::new(false);
 static IS_HOVERED: AtomicBool = AtomicBool::new(false);
 static SHOW_LYRICS: AtomicBool = AtomicBool::new(false);
 static LYRICS_ENABLED: AtomicBool = AtomicBool::new(false);
+static IS_WINDOW_MAXIMIZED: AtomicBool = AtomicBool::new(false);
+static PRAYER_ALERT: AtomicBool = AtomicBool::new(false);
 static IS_HIDDEN: AtomicBool = AtomicBool::new(false);
 static LAUNCH_AT_STARTUP: AtomicBool = AtomicBool::new(false);
 static CURRENT_LYRIC_WIDTH: AtomicI32 = AtomicI32::new(COMPACT_WIDTH);
@@ -63,22 +82,44 @@ static EXPANDED_PAGE: AtomicI32 = AtomicI32::new(0);
 
 /// Updates whether the island is currently expanded (used by hit-testing).
 pub fn set_expanded(v: bool) {
-    IS_EXPANDED.store(v, Ordering::Relaxed);
+    if IS_EXPANDED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
 }
 
 /// Updates whether the pointer is currently hovering the island.
 pub fn set_hovered(v: bool) {
-    IS_HOVERED.store(v, Ordering::Relaxed);
+    if IS_HOVERED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
 }
 
 /// Updates whether compact mode is actively showing a synced lyric line.
 pub fn set_show_lyrics(v: bool) {
-    SHOW_LYRICS.store(v, Ordering::Relaxed);
+    if SHOW_LYRICS.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
 }
 
 /// Updates whether synced lyrics are enabled (used by hit-testing & tray menu checkmarks).
 pub fn set_lyrics_enabled(v: bool) {
-    LYRICS_ENABLED.store(v, Ordering::Relaxed);
+    if LYRICS_ENABLED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
+}
+
+/// Updates whether a maximized or fullscreen window currently occupies the primary display.
+pub fn set_window_maximized(v: bool) {
+    if IS_WINDOW_MAXIMIZED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
+}
+
+/// Updates whether an imminent prayer alert is active (keeps compact poni visible).
+pub fn set_prayer_alert(v: bool) {
+    if PRAYER_ALERT.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
 }
 
 /// Updates whether the island overlay is currently hidden (used by tray menu labels).
@@ -93,24 +134,30 @@ pub fn set_startup_state(v: bool) {
 
 /// Updates the dynamic compact lyric width in logical pixels.
 pub fn set_current_lyric_width(w: i32) {
-    CURRENT_LYRIC_WIDTH.store(w, Ordering::Relaxed);
+    if CURRENT_LYRIC_WIDTH.swap(w, Ordering::Relaxed) != w {
+        notify_hit_test_changed();
+    }
 }
 
-/// Updates the active expanded page (0 = music/lyrics, 1 = prayer times).
+/// Updates the active expanded page (`0` = music/lyrics, `1` = prayer times).
 pub fn set_expanded_page(page: i32) {
-    EXPANDED_PAGE.store(page, Ordering::Relaxed);
+    if EXPANDED_PAGE.swap(page, Ordering::Relaxed) != page {
+        notify_hit_test_changed();
+    }
 }
 
-#[cfg(target_os = "windows")]
-pub(crate) fn hit_test_flags() -> (bool, bool, bool, bool, i32, i32) {
-    (
-        IS_EXPANDED.load(Ordering::Relaxed),
-        IS_HOVERED.load(Ordering::Relaxed),
-        SHOW_LYRICS.load(Ordering::Relaxed),
-        LYRICS_ENABLED.load(Ordering::Relaxed),
-        CURRENT_LYRIC_WIDTH.load(Ordering::Relaxed),
-        EXPANDED_PAGE.load(Ordering::Relaxed),
-    )
+/// Returns the current hit-test state snapshot from shared atomics.
+pub fn current_hit_test_state() -> HitTestState {
+    HitTestState {
+        is_expanded: IS_EXPANDED.load(Ordering::Relaxed),
+        is_hovered: IS_HOVERED.load(Ordering::Relaxed),
+        show_lyrics: SHOW_LYRICS.load(Ordering::Relaxed),
+        lyrics_enabled: LYRICS_ENABLED.load(Ordering::Relaxed),
+        is_window_maximized: IS_WINDOW_MAXIMIZED.load(Ordering::Relaxed),
+        prayer_alert: PRAYER_ALERT.load(Ordering::Relaxed),
+        current_lyric_width: CURRENT_LYRIC_WIDTH.load(Ordering::Relaxed),
+        expanded_page: EXPANDED_PAGE.load(Ordering::Relaxed),
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -139,16 +186,16 @@ pub fn get_battery_arc_path(pct: f32) -> String {
 mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    open_logs_dir, position_overlay, query_system_status, remove_tray_icon, set_launch_at_startup,
-    set_overlay_visible, setup_window_and_tray, ComGuard,
+    notify_hit_test_changed, open_logs_dir, query_system_status, remove_tray_icon,
+    set_launch_at_startup, set_overlay_visible, try_init_overlay, ComGuard,
 };
 
 #[cfg(not(target_os = "windows"))]
 mod stub;
 #[cfg(not(target_os = "windows"))]
 pub use stub::{
-    open_logs_dir, position_overlay, query_system_status, remove_tray_icon, set_launch_at_startup,
-    set_overlay_visible, setup_window_and_tray, ComGuard,
+    notify_hit_test_changed, open_logs_dir, query_system_status, remove_tray_icon,
+    set_launch_at_startup, set_overlay_visible, try_init_overlay, ComGuard,
 };
 
 /// Convenience helper for opening the application's log directory.

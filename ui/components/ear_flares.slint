@@ -2,14 +2,18 @@
 
 export component EarFlares inherits Rectangle {
     in property <length> island-width: 290px;
+    in property <length> island-height: 38px;
+    in property <length> flare-size: 14px;
+    in property <length> flare-height: 14px;
+    private property <length> effective-height: Math.clamp(root.flare-height, 1px, Math.max(1px, root.island-height - 1.5px));
     background: transparent;
 
     // Left Ear Flare Fill (#09090B matching island top)
     Path {
         x: 1px;
         y: 0px;
-        width: 14px;
-        height: 14px;
+        width: root.flare-size;
+        height: root.effective-height;
         viewbox-width: 14;
         viewbox-height: 14;
         fill: #09090B;
@@ -20,8 +24,8 @@ export component EarFlares inherits Rectangle {
     Path {
         x: 1px;
         y: 0px;
-        width: 14px;
-        height: 14px;
+        width: root.flare-size;
+        height: root.effective-height;
         viewbox-width: 14;
         viewbox-height: 14;
         stroke: #222530;
@@ -32,10 +36,10 @@ export component EarFlares inherits Rectangle {
 
     // Right Ear Flare Fill (#09090B matching island top)
     Path {
-        x: root.island-width + 13px;
+        x: root.island-width + root.flare-size - 1px;
         y: 0px;
-        width: 14px;
-        height: 14px;
+        width: root.flare-size;
+        height: root.effective-height;
         viewbox-width: 14;
         viewbox-height: 14;
         fill: #09090B;
@@ -44,10 +48,10 @@ export component EarFlares inherits Rectangle {
 
     // Right Ear Flare Subtle Rim Stroke
     Path {
-        x: root.island-width + 13px;
+        x: root.island-width + root.flare-size - 1px;
         y: 0px;
-        width: 14px;
-        height: 14px;
+        width: root.flare-size;
+        height: root.effective-height;
         viewbox-width: 14;
         viewbox-height: 14;
         stroke: #222530;

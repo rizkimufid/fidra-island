@@ -1,40 +1,57 @@
-//! Win32 window procedure, DPI-aware hit testing, and display change events.
+//! Win32 window procedure, DPI-aware hit testing, cross-process layered
+//! click-through (`WS_EX_LAYERED` + dynamic `WS_EX_TRANSPARENT`), and display events.
 
-use super::super::{
-    hit_test_flags, TrayAction, COMPACT_HEIGHT, COMPACT_HOVER_WIDTH, COMPACT_LYRIC_MAX_WIDTH,
-    COMPACT_LYRIC_MIN_WIDTH, COMPACT_WIDTH, EAR_FLARE_WIDTH, EXPANDED_HEIGHT,
-    EXPANDED_LYRICS_WIDTH, EXPANDED_WIDTH, WINDOW_WIDTH,
-};
+use super::super::{current_hit_test_state, is_point_in_island_contour, TrayAction, WINDOW_WIDTH};
 use super::tray::{dispatch_tray_action, show_tray_menu, WM_TRAYICON};
 use crate::logging;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use windows_sys::Win32::{
-    Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+    Devices::HumanInterfaceDevice::{HID_USAGE_GENERIC_MOUSE, HID_USAGE_PAGE_GENERIC},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::ScreenToClient,
-    UI::WindowsAndMessaging::{
-        CallWindowProcW, DefWindowProcW, GetClientRect, GetSystemMetrics, GetWindowThreadProcessId,
-        IsWindowVisible, SetWindowPos, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST, SM_CXSCREEN,
-        SWP_NOACTIVATE, SWP_NOSIZE, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED,
-        WM_LBUTTONDBLCLK, WM_NCHITTEST, WM_RBUTTONUP, WNDPROC,
+    UI::{
+        Controls::WM_MOUSELEAVE,
+        Input::KeyboardAndMouse::GetCapture,
+        Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK},
+        WindowsAndMessaging::{
+            CallWindowProcW, DefWindowProcW, GetClientRect, GetCursorPos, GetSystemMetrics,
+            GetWindowLongPtrW, IsWindowVisible, PostMessageW, SetLayeredWindowAttributes,
+            SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST,
+            LWA_ALPHA, MA_NOACTIVATE, SM_CXSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, WM_APP,
+            WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_INPUT,
+            WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST,
+            WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+            WS_EX_TRANSPARENT,
+        },
     },
 };
 
-pub static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+pub const WM_SYNC_HITTEST: u32 = WM_APP + 2;
 
-pub struct WindowLookup {
-    pub process_id: u32,
-    pub hwnd: HWND,
+pub static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+static IS_CLICK_THROUGH: AtomicBool = AtomicBool::new(false);
+static SYNC_PENDING: AtomicBool = AtomicBool::new(false);
+
+pub fn request_hit_test_sync(hwnd: HWND) {
+    if !hwnd.is_null() && !SYNC_PENDING.swap(true, Ordering::AcqRel) {
+        unsafe {
+            PostMessageW(hwnd, WM_SYNC_HITTEST, 0, 0);
+        }
+    }
 }
 
-pub unsafe extern "system" fn find_own_window(hwnd: HWND, parameter: LPARAM) -> BOOL {
-    let lookup = &mut *(parameter as *mut WindowLookup);
-    let mut process_id = 0;
-    GetWindowThreadProcessId(hwnd, &mut process_id);
-    if process_id == lookup.process_id && IsWindowVisible(hwnd) != 0 {
-        lookup.hwnd = hwnd;
-        0
-    } else {
-        1
+pub unsafe fn register_mouse_input_sink(hwnd: HWND) {
+    let device = RAWINPUTDEVICE {
+        usUsagePage: HID_USAGE_PAGE_GENERIC,
+        usUsage: HID_USAGE_GENERIC_MOUSE,
+        dwFlags: RIDEV_INPUTSINK,
+        hwndTarget: hwnd,
+    };
+    if RegisterRawInputDevices(&device, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) == 0 {
+        logging::warn(
+            "platform::windows",
+            "RegisterRawInputDevices(RIDEV_INPUTSINK) failed; cross-process hover entry may lag",
+        );
     }
 }
 
@@ -55,6 +72,71 @@ pub unsafe fn reposition_hwnd(hwnd: HWND) {
     SetWindowPos(hwnd, HWND_TOPMOST, x, 0, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
+unsafe fn client_point_to_logical(hwnd: HWND, pt: POINT) -> (i32, i32) {
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let scale = if GetClientRect(hwnd, &mut rect) != 0 && rect.right > rect.left {
+        ((rect.right - rect.left) as f32 / WINDOW_WIDTH as f32).max(1.0)
+    } else {
+        1.0
+    };
+    (
+        (pt.x as f32 / scale).round() as i32,
+        (pt.y as f32 / scale).round() as i32,
+    )
+}
+
+pub unsafe fn sync_cursor_passthrough(hwnd: HWND, force_style: bool) {
+    if hwnd.is_null() || IsWindowVisible(hwnd) == 0 {
+        return;
+    }
+
+    if !force_style && !IS_CLICK_THROUGH.load(Ordering::Relaxed) && GetCapture() == hwnd {
+        return;
+    }
+
+    let mut pt = POINT { x: 0, y: 0 };
+    if GetCursorPos(&mut pt) == 0 {
+        return;
+    }
+    ScreenToClient(hwnd, &mut pt);
+
+    let (logical_x, logical_y) = client_point_to_logical(hwnd, pt);
+    let inside = is_point_in_island_contour(logical_x, logical_y, current_hit_test_state());
+    let passthrough = !inside;
+    let prev = IS_CLICK_THROUGH.swap(passthrough, Ordering::Relaxed);
+
+    if force_style || prev != passthrough {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let base = (ex_style | WS_EX_TOOLWINDOW as isize | WS_EX_LAYERED as isize)
+            & !(WS_EX_APPWINDOW as isize);
+        let desired = if passthrough {
+            base | WS_EX_TRANSPARENT as isize
+        } else {
+            base & !(WS_EX_TRANSPARENT as isize)
+        };
+
+        if ex_style != desired {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, desired);
+            if (ex_style & WS_EX_LAYERED as isize) == 0 || force_style {
+                SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+            }
+        }
+
+        if passthrough && !prev {
+            PostMessageW(hwnd, WM_MOUSELEAVE, 0, 0);
+        } else if !passthrough && prev {
+            let lparam =
+                (((pt.y as i16 as u16 as usize) << 16) | (pt.x as i16 as u16 as usize)) as LPARAM;
+            PostMessageW(hwnd, WM_MOUSEMOVE, 0, lparam);
+        }
+    }
+}
+
 pub unsafe extern "system" fn window_proc(
     hwnd: HWND,
     msg: u32,
@@ -68,47 +150,8 @@ pub unsafe extern "system" fn window_proc(
             let mut pt = POINT { x, y };
             ScreenToClient(hwnd, &mut pt);
 
-            let mut rect = RECT {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            };
-            let scale = if GetClientRect(hwnd, &mut rect) != 0 && rect.right > rect.left {
-                ((rect.right - rect.left) as f32 / WINDOW_WIDTH as f32).max(1.0)
-            } else {
-                1.0
-            };
-            let logical_x = (pt.x as f32 / scale).round() as i32;
-            let logical_y = (pt.y as f32 / scale).round() as i32;
-
-            let (is_exp, is_hov, show_lyrics, lyrics_enabled, lyric_w, exp_page) = hit_test_flags();
-            let island_w = if is_exp && (exp_page == 1 || lyrics_enabled) {
-                EXPANDED_LYRICS_WIDTH
-            } else if is_exp {
-                EXPANDED_WIDTH
-            } else if show_lyrics {
-                lyric_w.clamp(
-                    COMPACT_LYRIC_MIN_WIDTH as i32,
-                    COMPACT_LYRIC_MAX_WIDTH as i32,
-                )
-            } else if is_hov {
-                COMPACT_HOVER_WIDTH
-            } else {
-                COMPACT_WIDTH
-            };
-            let island_h = if is_exp {
-                EXPANDED_HEIGHT + 4
-            } else {
-                COMPACT_HEIGHT
-            };
-            let island_x = (WINDOW_WIDTH - island_w) / 2;
-
-            if logical_x >= island_x - EAR_FLARE_WIDTH
-                && logical_x <= island_x + island_w + EAR_FLARE_WIDTH
-                && logical_y >= 0
-                && logical_y <= island_h
-            {
+            let (logical_x, logical_y) = client_point_to_logical(hwnd, pt);
+            if is_point_in_island_contour(logical_x, logical_y, current_hit_test_state()) {
                 HTCLIENT as _
             } else {
                 HTTRANSPARENT as _
@@ -118,6 +161,27 @@ pub unsafe extern "system" fn window_proc(
         if let Ok(code) = hit_result {
             return code;
         }
+    } else if msg == WM_MOUSEACTIVATE {
+        return MA_NOACTIVATE as LRESULT;
+    } else if msg == WM_INPUT {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sync_cursor_passthrough(hwnd, false);
+        }));
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    } else if msg == WM_SYNC_HITTEST {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            SYNC_PENDING.store(false, Ordering::Release);
+            sync_cursor_passthrough(hwnd, false);
+        }));
+        return 0;
+    } else if msg == WM_MOUSEMOVE
+        || msg == WM_LBUTTONUP
+        || msg == WM_RBUTTONUP
+        || msg == WM_CAPTURECHANGED
+    {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sync_cursor_passthrough(hwnd, false);
+        }));
     } else if msg == WM_TRAYICON {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let event = (lparam & 0xFFFF) as u32;
@@ -137,6 +201,8 @@ pub unsafe extern "system" fn window_proc(
                 ),
             );
             reposition_hwnd(hwnd);
+            super::workspace::refresh_workspace_state();
+            sync_cursor_passthrough(hwnd, true);
         }));
     }
 

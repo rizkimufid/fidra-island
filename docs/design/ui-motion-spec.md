@@ -1,18 +1,18 @@
 # UI & Motion Specification
 
-This document is the **Single Source of Truth** for Fidra Island's visual design, dimensional geometry, motion curves, and Slint UI contracts. Any change here MUST match [`ui/main.slint`](../../ui/main.slint) and the hit-test constants in [`src/main.rs`](../../src/main.rs).
+This document is the **Single Source of Truth** for Fidra Island's visual design, dimensional geometry, motion curves, and Slint UI contracts. Any change here MUST match [`ui/main.slint`](../../ui/main.slint) and the hit-test constants in [`src/platform/mod.rs`](../../src/platform/mod.rs).
 
 ---
 
 ## 1. Dimensional Geometry (Logical Pixels)
 
-| Element | Compact (Resting) | Compact (Hover) | Compact (Lyrics) | Expanded (Player) | Expanded (2-Col Lyrics) |
-|---|---:|---:|---:|---:|---:|
-| **Root Window** | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` |
-| **Island Width** | `290px` | `310px` | `280px – 420px` | `320px` | `610px` |
-| **Island Height** | `38px` | `38px` | `38px` | `184px` (`184px` hit-test) | `184px` (`184px` hit-test) |
-| **Bottom Radius** | `19px` | `19px` | `19px` | `26px` | `26px` |
-| **Ear Flares (L/R)** | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` |
+| Element | Tucked Sliver | Compact (Resting) | Compact (Hover) | Compact (Lyrics) | Expanded (Player) | Expanded (2-Col Lyrics) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Root Window** | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` |
+| **Island Width** | `116px` | `290px` | `310px` | `280px – 420px` | `320px` | `610px` |
+| **Island Height** | `6px` | `38px` | `38px` | `38px` | `184px` (`184px` hit-test) | `184px` (`184px` hit-test) |
+| **Bottom Radius** | `5px` | `19px` | `19px` | `19px` | `26px` | `26px` |
+| **Ear Flares (L/R)** | `6 x 3.5px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` |
 
 > [!IMPORTANT]
 > The root `Window` dimensions (`680px x 220px`) are fixed forever. Never animate root window size.
@@ -40,16 +40,20 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 
 ## 3. Motion Choreography & Spring Physics
 
-- **Asymmetric Morphing Curves:**
-  - **Expand (Organic Overshoot):** `cubic-bezier(0.34, 1.35, 0.64, 1.0)` (`420ms` width, `380ms` height).
-  - **Collapse (Crisp Deceleration):** `cubic-bezier(0.22, 1.0, 0.36, 1.0)` (`360ms` width, `320ms` height).
-- **Hover Lifecycle Debounce:**
-  - Expand delay on hover enter: `80ms`.
-  - Collapse grace period on hover exit (when unpinned): `250ms`.
+- **Bidirectional Organic Spring Curves:**
+  - **Width (Expand, Collapse, Tuck, Untuck):** `cubic-bezier(0.34, 1.40, 0.64, 1.0)` (`350ms` when expanding, `340ms` when collapsing/tucking/untucking).
+  - **Height, Corner Radius & Ear Flares:** `cubic-bezier(0.34, 1.36, 0.64, 1.0)` (`310ms` expand, `300ms` compact/untuck) and safety-bounded tuck spring `cubic-bezier(0.34, 1.24, 0.64, 1.0)` (`300ms` into tucked mode so `184px -> 6px` stays safely above `y = 0`).
+  - **Expanded Header Bezel Glide:** Top branding/toolbar row glides `y: -4px -> 7px` (`280ms` spring expand, `140ms` collapse).
+- **Hover Lifecycle, Stabilizer & Maximized-Window Auto-Tuck:**
+  - Expand delay on hover enter: `0ms` (instant expand from both Compact Poni and Tucked Sliver).
+  - Unclipped `expand-hover-guard` (`TouchArea` matching expanded bounds) prevents mid-animation hover dropouts while morphing out of the `6px` tucked sliver.
+  - Collapse grace period on hover exit (when unpinned): `320ms`.
+  - **Auto-Tuck Rule (`is-tucked`):** Shrinks to the `116 x 6px` top-edge micro-sliver (`36 x 2px` accent bar) whenever the frontmost visible window on the primary display is **Maximized** or **Fullscreen**, **except** when `lyrics-enabled == true` or `prayer-alert == true` (in which case the `38px` compact poni remains visible).
+  - **Seamless `CompactLayer` Bezel-Glide & Crossfade:** Compact content (`status-row` / `lyrics-row`, crossfading over `180ms`) stays mounted at `Math.max(parent.width, 280px)` to prevent horizontal squishing; tucking glides upward and fades out in `140ms`, untucking fades in with a `75ms` delay on a `240ms` spring, and the `36 x 2px` sliver indicator animates width with a `320ms` spring (`cubic-bezier(0.34, 1.45, 0.64, 1.0)`). Binding `CompactLayer.is-tucked` to `tuck-eligible` eliminates status-pill flashes during `Tucked <-> Expanded` morphs.
 - **Expanded 3-Wave Cascade:**
-  - **Wave 1 (Album Art + Track Info):** `delay: 60ms`, `y: -10px -> 0px`, `duration: 320ms`.
-  - **Wave 2 (Progress Bar + Timestamps):** `delay: 110ms`, `y: -12px -> 0px`, `duration: 340ms`.
-  - **Wave 3 (Transport Controls):** `delay: 150ms`, `y: -14px -> 0px`, `duration: 360ms` with spring overshoot.
+  - **Wave 1 (Album Art + Track Info):** `delay: 35ms`, `y: -10px -> 0px`, `duration: 300ms` (`cubic-bezier(0.34, 1.32, 0.64, 1.0)`).
+  - **Wave 2 (Progress Bar + Timestamps):** `delay: 75ms`, `y: -12px -> 0px`, `duration: 320ms` (`cubic-bezier(0.34, 1.32, 0.64, 1.0)`).
+  - **Wave 3 (Transport Controls):** `delay: 110ms`, `y: -14px -> 0px`, `duration: 340ms` (`cubic-bezier(0.34, 1.38, 0.64, 1.0)`).
   - **Lyrics Column Unfold:** `delay: 130ms`, `x: 14px -> 0px`, `duration: 380ms`.
 - **Kinetic Waterfall Lyric Stream:**
   - Unlike rigid clipped boxes, the entire lyric column flows as a continuous physical stream.
@@ -73,7 +77,7 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 
 - **Zero OS Emojis:** Never render Unicode emojis in UI markup.
 - **Lucide Vector SVGs:** Store all icons in `assets/icons/*.svg` and load via Slint `@image-url("../assets/icons/<name>.svg")` with dynamic `colorize`.
-- **Tangential Ear Flares:** Locked inside `island-wrapper` with `1px` overlap into `island`:
+- **Tangential Ear Flares:** Locked inside `island-wrapper` with `1px` overlap into `island`, scaling horizontal `flare-size` (`6px` tucked / `14px` regular) and clamped vertical height `Math.clamp(flare-height, 1px, Math.max(1px, island-height - 1.5px))` (`3.5px` tucked / `14px` regular) so flare corners never protrude below the `5px` tucked bottom radius:
   - Left: `M 0 0 C 8 0 14 5 14 14 L 14 0 Z`
   - Right: `M 0 0 L 0 14 C 0 5 6 0 14 0 Z`
 

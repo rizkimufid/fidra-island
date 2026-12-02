@@ -8,7 +8,7 @@ Fidra Island uses a **3-thread event-driven architecture** to keep the Slint UI 
 flowchart LR
     subgraph UI["Main Thread (Slint Event Loop + Win32 WndProc)"]
         SlintUI["MainWindow (ui/main.slint)"]
-        HitTest["Win32 WM_NCHITTEST<br/>(DPI-Aware Click-Through)"]
+        HitTest["Win32 Layered Passthrough<br/>(WS_EX_TRANSPARENT + WM_INPUT + WM_NCHITTEST)"]
         Timers["Timers<br/>(eq_timer, sys_timer, hover debounce)"]
     end
 
@@ -44,7 +44,7 @@ flowchart LR
 - `src/app.rs` owns the Slint event loop, UI timers, zero-CPU blocking tray action dispatcher, and thread-safe bridges (`mpsc` channels, `Arc<Mutex<LyricContext>>`, atomics).
 - `src/config.rs` atomically loads/saves user preferences (`lyrics_enabled`, `is_pinned`, `launch_at_startup`) in `%APPDATA%\FidraIsland\config.json`.
 - `src/logging.rs` writes UTC structured logs with `2 MiB` rotation under `%LOCALAPPDATA%\FidraIsland\logs\fidra-island.log`.
-- `src/platform/` (`windows.rs` + cross-platform `stub.rs`) encapsulates Win32 overlay centering, panic-safe DPI-aware `WM_NCHITTEST`, `WM_DISPLAYCHANGE`/`WM_DPICHANGED` re-centering, native System Tray (`Shell_NotifyIconW`), Registry auto-start, and RAII `ComGuard` MTA initialization.
+- `src/platform/` (`windows/` + cross-platform `stub.rs`) encapsulates deferred `raw-window-handle-06` `HWND` setup, DPI-aware overlay centering, panic-safe cross-process click-through (`WS_EX_LAYERED` + dynamic `WS_EX_TRANSPARENT` + `WM_INPUT` + `WM_NCHITTEST` + `MA_NOACTIVATE`), `WM_DISPLAYCHANGE`/`WM_DPICHANGED` re-centering, native System Tray (`Shell_NotifyIconW`), Registry auto-start, and RAII `ComGuard` MTA initialization.
 - Enforces **Zero-CPU Idle**: `eq_timer` runs only while `is_playing == true`; `sys_timer` refreshes every `5s` and mutates Slint properties only when minute/battery values change; the tray dispatcher blocks in `recv()` with `0%` CPU.
 - Signals graceful shutdown to worker threads via `Arc<AtomicBool>` and removes the tray icon (`NIM_DELETE`) when the event loop exits.
 

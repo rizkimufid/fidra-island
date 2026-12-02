@@ -396,8 +396,29 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
 
     window.show()?;
-    platform::position_overlay(window.window());
-    platform::setup_window_and_tray(tray_tx);
+
+    // Defer HWND subclassing, DPI centering, workspace hooks, and tray registration until
+    // Slint's winit backend has materialized the real MainWindow HWND inside the event loop.
+    let init_timer = Rc::new(Timer::default());
+    let init_timer_stop = Rc::clone(&init_timer);
+    let init_window = window.as_weak();
+    let mut tray_tx_slot = Some(tray_tx);
+    let ws_window = window.as_weak();
+    let mut ws_cb_slot: Option<platform::WorkspaceCallback> = Some(Box::new(move |maximized| {
+        platform::set_window_maximized(maximized);
+        let _ = ws_window.upgrade_in_event_loop(move |w| {
+            w.set_is_window_maximized(maximized);
+        });
+    }));
+    init_timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
+        if let Some(w) = init_window.upgrade() {
+            if platform::try_init_overlay(w.window(), &mut tray_tx_slot, &mut ws_cb_slot) {
+                init_timer_stop.stop();
+            }
+        } else {
+            init_timer_stop.stop();
+        }
+    });
 
     let result = slint::run_event_loop();
     shutdown.store(true, Ordering::Relaxed);

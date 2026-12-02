@@ -99,7 +99,6 @@ pub(crate) fn wire_ui_callbacks(
 
     let hover_window = window.as_weak();
     let collapse_timer = Rc::new(RefCell::new(None::<Timer>));
-    let expand_timer = Rc::new(RefCell::new(None::<Timer>));
 
     let page_timer = Rc::clone(&collapse_timer);
     window.on_page_changed(move |page| {
@@ -134,7 +133,6 @@ pub(crate) fn wire_ui_callbacks(
 
     let exp_window = window.as_weak();
     let exp_timer = Rc::clone(&collapse_timer);
-    let exp_expand_timer = Rc::clone(&expand_timer);
     window.on_toggle_expanded(move || {
         if let Some(w) = exp_window.upgrade() {
             let next_state = !w.get_is_expanded();
@@ -144,14 +142,10 @@ pub(crate) fn wire_ui_callbacks(
             if let Some(timer) = exp_timer.borrow_mut().take() {
                 timer.stop();
             }
-            if let Some(timer) = exp_expand_timer.borrow_mut().take() {
-                timer.stop();
-            }
         }
     });
 
     let h_timer = Rc::clone(&collapse_timer);
-    let h_expand_timer = Rc::clone(&expand_timer);
     let h_window = hover_window;
     window.on_hover_changed(move |hovered| {
         platform::set_hovered(hovered);
@@ -161,41 +155,25 @@ pub(crate) fn wire_ui_callbacks(
                     timer.stop();
                 }
                 if !w.get_is_expanded() {
-                    let exp_win = h_window.clone();
-                    let timer = Timer::default();
-                    timer.start(
-                        TimerMode::SingleShot,
-                        Duration::from_millis(260),
-                        move || {
-                            if let Some(w) = exp_win.upgrade() {
-                                w.set_is_expanded(true);
-                                platform::set_expanded(true);
+                    w.set_is_expanded(true);
+                    platform::set_expanded(true);
+                }
+            } else if w.get_is_expanded() && !w.get_is_pinned() {
+                let timer_window = h_window.clone();
+                let timer = Timer::default();
+                timer.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(320),
+                    move || {
+                        if let Some(w) = timer_window.upgrade() {
+                            if !w.get_is_pinned() {
+                                w.set_is_expanded(false);
+                                platform::set_expanded(false);
                             }
-                        },
-                    );
-                    *h_expand_timer.borrow_mut() = Some(timer);
-                }
-            } else {
-                if let Some(timer) = h_expand_timer.borrow_mut().take() {
-                    timer.stop();
-                }
-                if w.get_is_expanded() && !w.get_is_pinned() {
-                    let timer_window = h_window.clone();
-                    let timer = Timer::default();
-                    timer.start(
-                        TimerMode::SingleShot,
-                        Duration::from_millis(500),
-                        move || {
-                            if let Some(w) = timer_window.upgrade() {
-                                if !w.get_is_pinned() {
-                                    w.set_is_expanded(false);
-                                    platform::set_expanded(false);
-                                }
-                            }
-                        },
-                    );
-                    *h_timer.borrow_mut() = Some(timer);
-                }
+                        }
+                    },
+                );
+                *h_timer.borrow_mut() = Some(timer);
             }
         }
     });

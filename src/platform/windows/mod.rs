@@ -3,12 +3,15 @@
 //! Subdivided into modular units:
 //! - [`hit_test`]: Win32 window procedure, DPI scaling, and display change re-centering.
 //! - [`tray`]: System Tray notification icon and Win32 context popup menu.
+//! - [`workspace`]: Event-driven Win32 hook tracking maximized/fullscreen foreground windows.
 
 pub mod hit_test;
 pub mod tray;
+pub mod workspace;
 
-use super::{SystemStatus, TrayAction, WINDOW_WIDTH};
+use super::{SystemStatus, TrayAction, WorkspaceCallback, WINDOW_WIDTH};
 use crate::logging;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc;
@@ -27,10 +30,10 @@ use windows_sys::Win32::{
     UI::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
-            EnumWindows, GetSystemMetrics, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
-            ShowWindow, GWLP_WNDPROC, GWL_EXSTYLE, HWND_TOPMOST, SM_CXSCREEN, SWP_FRAMECHANGED,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
-            WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+            GetSystemMetrics, GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW,
+            SetWindowPos, ShowWindow, GWLP_WNDPROC, GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA,
+            SM_CXSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
+            SW_SHOWNOACTIVATE, SW_SHOWNORMAL, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -87,12 +90,20 @@ pub fn query_system_status() -> SystemStatus {
 }
 
 /// Centers the overlay horizontally at the top edge (`y = 0`) using the window's DPI scale factor.
-pub fn position_overlay(window: &slint::Window) {
+fn position_overlay(window: &slint::Window) {
     let scale = window.scale_factor().max(1.0);
     let physical_width = (WINDOW_WIDTH as f32 * scale).round() as i32;
     let screen_width = unsafe { GetSystemMetrics(SM_CXSCREEN) };
     let x = (screen_width - physical_width).max(0) / 2;
     window.set_position(slint::PhysicalPosition::new(x, 0));
+}
+
+/// Schedules a hit-test passthrough synchronization when island geometry state changes.
+pub fn notify_hit_test_changed() {
+    let raw = MAIN_HWND.load(Ordering::Relaxed);
+    if raw != 0 {
+        hit_test::request_hit_test_sync(raw as HWND);
+    }
 }
 
 /// Shows or hides the overlay window without stealing focus.
@@ -102,6 +113,9 @@ pub fn set_overlay_visible(visible: bool) {
         let hwnd = raw as HWND;
         unsafe {
             ShowWindow(hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+            if visible {
+                hit_test::sync_cursor_passthrough(hwnd, true);
+            }
         }
     }
 }
@@ -179,34 +193,42 @@ pub fn open_logs_dir(path: &Path) {
     }
 }
 
-/// Subclasses the overlay HWND for DPI-aware `WM_NCHITTEST`, display change
-/// re-centering, taskbar exclusion (`WS_EX_TOOLWINDOW`), and registers the System Tray icon.
-pub fn setup_window_and_tray(tray_tx: mpsc::Sender<TrayAction>) {
-    tray::set_tray_sender(tray_tx);
+/// Initializes the real Slint `MainWindow` HWND once created inside the active event loop:
+/// centers at `y = 0` using live monitor DPI, configures `WS_EX_TOOLWINDOW | WS_EX_LAYERED`,
+/// subclasses `GWLP_WNDPROC`, registers `RIDEV_INPUTSINK`, syncs passthrough, installs
+/// workspace hooks, and registers tray.
+pub fn try_init_overlay(
+    window: &slint::Window,
+    tray_tx: &mut Option<mpsc::Sender<TrayAction>>,
+    workspace_cb: &mut Option<WorkspaceCallback>,
+) -> bool {
+    if MAIN_HWND.load(Ordering::Relaxed) != 0 {
+        return true;
+    }
 
-    let mut lookup = hit_test::WindowLookup {
-        process_id: std::process::id(),
-        hwnd: std::ptr::null_mut(),
+    let handle = window.window_handle();
+    let hwnd = match handle.window_handle() {
+        Ok(raw) => match raw.as_raw() {
+            RawWindowHandle::Win32(win32) => win32.hwnd.get() as HWND,
+            _ => return false,
+        },
+        Err(_) => return false,
     };
-    unsafe {
-        EnumWindows(
-            Some(hit_test::find_own_window),
-            &mut lookup as *mut hit_test::WindowLookup as isize,
-        );
-    }
-    let hwnd = lookup.hwnd;
-    if hwnd.is_null() {
-        logging::warn("platform::windows", "Could not locate overlay HWND");
-        return;
-    }
 
+    position_overlay(window);
     MAIN_HWND.store(hwnd as isize, Ordering::Relaxed);
+
+    if let Some(tx) = tray_tx.take() {
+        tray::set_tray_sender(tx);
+    }
 
     unsafe {
         ShowWindow(hwnd, SW_HIDE);
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let ex_style = (ex_style | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize);
+        let ex_style = (ex_style | WS_EX_TOOLWINDOW as isize | WS_EX_LAYERED as isize)
+            & !(WS_EX_APPWINDOW as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
+        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
         SetWindowPos(
             hwnd,
             HWND_TOPMOST,
@@ -226,12 +248,30 @@ pub fn setup_window_and_tray(tray_tx: mpsc::Sender<TrayAction>) {
         );
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
+        hit_test::register_mouse_input_sink(hwnd);
+        hit_test::sync_cursor_passthrough(hwnd, true);
+        if let Some(cb) = workspace_cb.take() {
+            workspace::install_workspace_hooks(hwnd, cb);
+        }
         tray::add_tray_icon(hwnd);
     }
+
+    logging::info(
+        "platform::windows",
+        format!(
+            "Overlay HWND 0x{:X} initialized (scale={:.2})",
+            hwnd as usize,
+            window.scale_factor()
+        ),
+    );
+    true
 }
 
-/// Removes the notification area icon on application shutdown so no ghost icon lingers.
+/// Removes the notification area icon and workspace WinEvent hooks on shutdown.
 pub fn remove_tray_icon() {
+    unsafe {
+        workspace::uninstall_workspace_hooks();
+    }
     let raw = MAIN_HWND.load(Ordering::Relaxed);
     if raw == 0 {
         return;
