@@ -42,10 +42,9 @@ Win32 screen coordinates arrive in **physical pixels**, while Slint layout dimen
    - Compact + Lyrics: `clamp(CURRENT_LYRIC_WIDTH, 280, 420) x 38` (`r = 19px`, `14px` ear flares)
    - Compact (Hovered): `310 x 38` (`r = 19px`, `14px` ear flares)
    - Compact (Resting): `290 x 38` (`r = 19px`, `14px` ear flares)
-   - Tucked Micro-Sliver (`is_tucked()`): `116 x 6` (`r = 5px`, `6px` ear flares) when a maximized/fullscreen window occupies the display and `!lyrics_enabled && !prayer_alert`
+   - Tucked meniscus (`is_tucked()`): `96 x 8` center with `22px` wings (`140px` total), when a maximized/fullscreen window occupies the display and `!lyrics_enabled && !prayer_alert`
 4. Enforce tight perimeter bounds:
-   - Tangential ear flares (`14px` compact/expanded, `6px` tucked) are hit-tested **only** within `logical_y ∈ [0, flare_w]`, leaving empty areas directly beneath the flares (`logical_y > flare_w`) click-through.
-   - Bottom rounded corners (`19px` compact / `26px` expanded / `5px` tucked) exclude outer corner pixels where `dx² + dy² > r²`.
+   - The left and right hit boundaries follow the shell's two cubic Bézier segments (inverted by bounded bisection at the pointer's logical `y`). Empty pixels beside the tapered wings and bottom corners pass through to the underlying application.
 
 ### FFI Panic Safety
 
@@ -107,5 +106,5 @@ To keep browser tab bars and title bars unobstructed without background polling 
 - **Z-Order Primary Monitor Inspection:**
   - Walks top-level visible, non-minimized windows (`EnumWindows`) on the primary monitor, skipping `MAIN_HWND`, shell chrome (`Shell_TrayWnd`, etc.), tool/no-activate popups, and windows cloaked on other Virtual Desktops (`DwmGetWindowAttribute(DWMWA_CLOAKED)`).
   - Stops as soon as it reaches Desktop (`Progman` / `WorkerW` -> `maximized = false`) or the frontmost standard application window (`IsZoomed(hwnd) != 0` or `GetWindowRect` covers the monitor bounds -> `maximized = true`).
-  - Mutates `is-window-maximized` and `platform::set_window_maximized` only when the boolean state transitions, triggering immediate `WM_SYNC_HITTEST` passthrough synchronization for the `116 x 6px` tucked contour (`TUCKED_WIDTH x TUCKED_HEIGHT`).
+  - Mutates `is-window-maximized` and `platform::set_window_maximized` only when the boolean state transitions, triggering immediate `WM_SYNC_HITTEST` passthrough synchronization for the `96 x 8px` tucked center (`TUCKED_WIDTH x TUCKED_HEIGHT`).
 

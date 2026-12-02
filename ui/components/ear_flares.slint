@@ -1,62 +1,147 @@
-// Fidra Island — Tangential Ear Flare Wings (Seamless Top-Notch Fillets)
+// Fidra Island — Unified Single-Path Bezier Notch & Liquid Meniscus Shell
 
-export component EarFlares inherits Rectangle {
+export component NotchShell inherits Rectangle {
     in property <length> island-width: 290px;
     in property <length> island-height: 38px;
-    in property <length> flare-size: 14px;
-    in property <length> flare-height: 14px;
-    private property <length> effective-height: Math.clamp(root.flare-height, 1px, Math.max(1px, root.island-height - 1.5px));
+    in property <length> flare-width: 14px;
+    in property <length> corner-radius: 19px;
+    in property <float> tuck-morph: 0.0;
+
+    private property <float> t: Math.clamp(root.tuck-morph, 0.0, 1.0);
+    private property <float> w: Math.max(20.0, root.island-width / 1px);
+    private property <float> h: Math.max(2.0, root.island-height / 1px);
+    private property <float> f: Math.max(4.0, root.flare-width / 1px);
+    private property <float> tw: root.w + 2.0 * root.f;
+    private property <float> vh: root.h + 2.0;
+
+    // Untucked Dynamic Island corner & top ear-flare geometry (t == 0)
+    private property <float> r: Math.min(root.corner-radius / 1px, Math.min(root.w * 0.45, Math.max(0.0, root.h - 2.0)));
+    private property <float> fh: Math.min(14.0, Math.max(0.0, root.h - root.r));
+
+    // Tucked C^infinity De Casteljau S-curve horizontal span (t == 1 => 30px x 8px, max slope 21.8 deg)
+    private property <float> s: Math.min(root.f + 8.0, root.tw * 0.45);
+
+    // Smoothly interpolated control points (t=0: Dynamic Island; t=1: pure single S-curve meniscus)
+    private property <float> l1-c1-x: (root.f * 0.57) * (1.0 - root.t) + (0.25 * root.s) * root.t;
+    private property <float> l1-c2-x: root.f * (1.0 - root.t) + (0.375 * root.s) * root.t;
+    private property <float> l1-c2-y: (root.fh * 0.36) * (1.0 - root.t) + (0.25 * root.h) * root.t;
+    private property <float> x1: root.f * (1.0 - root.t) + (0.5 * root.s) * root.t;
+    private property <float> y1: root.fh * (1.0 - root.t) + (0.5 * root.h) * root.t;
+    private property <float> y2: (root.h - root.r) * (1.0 - root.t) + (0.5 * root.h) * root.t;
+    private property <float> l3-c1-x: root.f * (1.0 - root.t) + (0.625 * root.s) * root.t;
+    private property <float> l3-c1-y: (root.h - root.r * 0.42) * (1.0 - root.t) + (0.75 * root.h) * root.t;
+    private property <float> l3-c2-x: (root.f + root.r * 0.42) * (1.0 - root.t) + (0.75 * root.s) * root.t;
+    private property <float> x3: (root.f + root.r) * (1.0 - root.t) + root.s * root.t;
+
     background: transparent;
 
-    // Left Ear Flare Fill (#09090B matching island top)
+    // 1. Unified Seamless Obsidian Body Fill (positive winding: (0,0) -> left down -> bottom right -> right up -> (tw,0) -> Close)
     Path {
-        x: 1px;
+        x: 0px;
         y: 0px;
-        width: root.flare-size;
-        height: root.effective-height;
-        viewbox-width: 14;
-        viewbox-height: 14;
-        fill: #09090B;
-        commands: "M 0 0 C 8 0 14 5 14 14 L 14 0 Z";
+        width: root.tw * 1px;
+        height: root.vh * 1px;
+        fit: ImageFit.fill;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.tw;
+        viewbox-height: root.vh;
+        anti-alias: true;
+        fill: @linear-gradient(180deg, #09090B 0%, #0E1015 100%);
+
+        MoveTo { x: 0.0; y: 0.0; }
+        CubicTo {
+            control-1-x: root.l1-c1-x;
+            control-1-y: 0.0;
+            control-2-x: root.l1-c2-x;
+            control-2-y: root.l1-c2-y;
+            x: root.x1;
+            y: root.y1;
+        }
+        LineTo { x: root.x1; y: root.y2; }
+        CubicTo {
+            control-1-x: root.l3-c1-x;
+            control-1-y: root.l3-c1-y;
+            control-2-x: root.l3-c2-x;
+            control-2-y: root.h;
+            x: root.x3;
+            y: root.h;
+        }
+        LineTo { x: root.tw - root.x3; y: root.h; }
+        CubicTo {
+            control-1-x: root.tw - root.l3-c2-x;
+            control-1-y: root.h;
+            control-2-x: root.tw - root.l3-c1-x;
+            control-2-y: root.l3-c1-y;
+            x: root.tw - root.x1;
+            y: root.y2;
+        }
+        LineTo { x: root.tw - root.x1; y: root.y1; }
+        CubicTo {
+            control-1-x: root.tw - root.l1-c2-x;
+            control-1-y: root.l1-c2-y;
+            control-2-x: root.tw - root.l1-c1-x;
+            control-2-y: 0.0;
+            x: root.tw;
+            y: 0.0;
+        }
+        Close {}
     }
 
-    // Left Ear Flare Subtle Rim Stroke
+    // 2. Continuous Feathered Outer Glass Rim (open path: zero top-edge line, fades smoothly into top bezel tips)
     Path {
-        x: 1px;
+        x: 0px;
         y: 0px;
-        width: root.flare-size;
-        height: root.effective-height;
-        viewbox-width: 14;
-        viewbox-height: 14;
-        stroke: #222530;
-        stroke-width: 1px;
+        width: root.tw * 1px;
+        height: root.vh * 1px;
+        fit: ImageFit.fill;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.tw;
+        viewbox-height: root.vh;
+        anti-alias: true;
         fill: transparent;
-        commands: "M 0 0 C 8 0 14 5 14 14";
-    }
-
-    // Right Ear Flare Fill (#09090B matching island top)
-    Path {
-        x: root.island-width + root.flare-size - 1px;
-        y: 0px;
-        width: root.flare-size;
-        height: root.effective-height;
-        viewbox-width: 14;
-        viewbox-height: 14;
-        fill: #09090B;
-        commands: "M 0 0 L 0 14 C 0 5 6 0 14 0 Z";
-    }
-
-    // Right Ear Flare Subtle Rim Stroke
-    Path {
-        x: root.island-width + root.flare-size - 1px;
-        y: 0px;
-        width: root.flare-size;
-        height: root.effective-height;
-        viewbox-width: 14;
-        viewbox-height: 14;
-        stroke: #222530;
+        stroke: @linear-gradient(90deg, transparent 0%, #262936 14%, #262936 86%, transparent 100%);
         stroke-width: 1px;
-        fill: transparent;
-        commands: "M 0 14 C 0 5 6 0 14 0";
+        stroke-line-join: LineJoin.round;
+        stroke-line-cap: LineCap.round;
+        opacity: 1.0 - 0.45 * root.t;
+
+        MoveTo { x: 0.0; y: 0.0; }
+        CubicTo {
+            control-1-x: root.l1-c1-x;
+            control-1-y: 0.0;
+            control-2-x: root.l1-c2-x;
+            control-2-y: root.l1-c2-y;
+            x: root.x1;
+            y: root.y1;
+        }
+        LineTo { x: root.x1; y: root.y2; }
+        CubicTo {
+            control-1-x: root.l3-c1-x;
+            control-1-y: root.l3-c1-y;
+            control-2-x: root.l3-c2-x;
+            control-2-y: root.h;
+            x: root.x3;
+            y: root.h;
+        }
+        LineTo { x: root.tw - root.x3; y: root.h; }
+        CubicTo {
+            control-1-x: root.tw - root.l3-c2-x;
+            control-1-y: root.h;
+            control-2-x: root.tw - root.l3-c1-x;
+            control-2-y: root.l3-c1-y;
+            x: root.tw - root.x1;
+            y: root.y2;
+        }
+        LineTo { x: root.tw - root.x1; y: root.y1; }
+        CubicTo {
+            control-1-x: root.tw - root.l1-c2-x;
+            control-1-y: root.l1-c2-y;
+            control-2-x: root.tw - root.l1-c1-x;
+            control-2-y: 0.0;
+            x: root.tw;
+            y: 0.0;
+        }
     }
 }

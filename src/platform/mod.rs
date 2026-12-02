@@ -31,14 +31,14 @@ pub const EAR_FLARE_WIDTH: i32 = 14;
 pub const COMPACT_CORNER_RADIUS: i32 = 19;
 /// Bottom corner radius in expanded mode (logical px).
 pub const EXPANDED_CORNER_RADIUS: i32 = 26;
-/// Logical tucked micro-sliver width when a maximized window covers the screen.
-pub const TUCKED_WIDTH: i32 = 116;
-/// Logical tucked micro-sliver height.
-pub const TUCKED_HEIGHT: i32 = 6;
-/// Bottom corner radius in tucked mode (logical px).
-pub const TUCKED_CORNER_RADIUS: i32 = 5;
-/// Horizontal width of each ear flare in tucked mode (logical px).
-pub const TUCKED_EAR_FLARE_WIDTH: i32 = 6;
+/// Logical tucked meniscus center width when a maximized window covers the screen.
+pub const TUCKED_WIDTH: i32 = 96;
+/// Logical tucked meniscus height.
+pub const TUCKED_HEIGHT: i32 = 8;
+/// Bottom curve radius in tucked mode (logical px).
+pub const TUCKED_CORNER_RADIUS: i32 = 8;
+/// Horizontal width of each smooth S-curve wing in tucked mode (logical px).
+pub const TUCKED_EAR_FLARE_WIDTH: i32 = 22;
 
 /// Callback invoked when the primary display transitions between windowed and maximized/fullscreen.
 pub type WorkspaceCallback = Box<dyn Fn(bool) + Send + Sync + 'static>;

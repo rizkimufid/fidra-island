@@ -35,8 +35,26 @@ impl HitTestState {
     }
 }
 
+fn cubic(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    let u = 1.0 - t;
+    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+}
+
+fn curve_x_at_y(y: f32, x: [f32; 4], ys: [f32; 4]) -> f32 {
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..16 {
+        let mid = (lo + hi) * 0.5;
+        if cubic(ys[0], ys[1], ys[2], ys[3], mid) < y {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    cubic(x[0], x[1], x[2], x[3], (lo + hi) * 0.5)
+}
+
 /// Returns `true` if `(logical_x, logical_y)` falls inside the active Dynamic Island
-/// contour (including top-edge tangential ear flares and rounded bottom corners).
+/// silhouette. The two side curves match the endpoints of `NotchShell` in Slint.
 pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTestState) -> bool {
     let (island_w, island_h, flare_w, radius) = if state.is_expanded {
         let w = if state.expanded_page == 1 || state.lyrics_enabled {
@@ -66,37 +84,53 @@ pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTest
         (w, COMPACT_HEIGHT, EAR_FLARE_WIDTH, COMPACT_CORNER_RADIUS)
     };
 
-    let island_x = (WINDOW_WIDTH - island_w) / 2;
-
     if logical_y < 0 || logical_y > island_h {
         return false;
     }
-
-    if logical_y <= flare_w {
-        return logical_x >= island_x - flare_w && logical_x <= island_x + island_w + flare_w;
-    }
-
-    if logical_x < island_x || logical_x > island_x + island_w {
-        return false;
-    }
-
-    if logical_y > island_h - radius {
-        if logical_x < island_x + radius {
-            let dx = (island_x + radius) - logical_x;
-            let dy = logical_y - (island_h - radius);
-            if dx * dx + dy * dy > radius * radius {
-                return false;
-            }
-        } else if logical_x > island_x + island_w - radius {
-            let dx = logical_x - (island_x + island_w - radius);
-            let dy = logical_y - (island_h - radius);
-            if dx * dx + dy * dy > radius * radius {
-                return false;
-            }
+    let h = island_h as f32;
+    let f = flare_w as f32;
+    let r = radius as f32;
+    let tucked = state.is_tucked();
+    let first_y = if tucked { h * 0.5 } else { (h - r).min(14.0) };
+    let second_y = if tucked { first_y } else { h - r };
+    let span = if tucked { f + 8.0 } else { f + r };
+    let y = logical_y as f32;
+    let edge = if y < first_y {
+        if tucked {
+            curve_x_at_y(
+                y,
+                [0.0, span * 0.25, span * 0.375, span * 0.5],
+                [0.0, 0.0, h * 0.25, first_y],
+            )
+        } else {
+            curve_x_at_y(
+                y,
+                [0.0, f * 0.57, f, f],
+                [0.0, 0.0, first_y * 0.36, first_y],
+            )
         }
-    }
-
-    true
+    } else if y <= second_y {
+        if tucked {
+            span * 0.5
+        } else {
+            f
+        }
+    } else if tucked {
+        curve_x_at_y(
+            y,
+            [span * 0.5, span * 0.625, span * 0.75, span],
+            [second_y, h * 0.75, h, h],
+        )
+    } else {
+        curve_x_at_y(
+            y,
+            [f, f, f + r * 0.42, span],
+            [second_y, h - r * 0.42, h, h],
+        )
+    };
+    let left = (WINDOW_WIDTH - island_w - 2 * flare_w) as f32 * 0.5;
+    let x = logical_x as f32;
+    x >= left + edge && x <= WINDOW_WIDTH as f32 - left - edge
 }
 
 #[cfg(test)]
@@ -130,9 +164,10 @@ mod tests {
     #[test]
     fn top_ear_flares_only_hit_within_top_14px() {
         let state = compact_state();
-        // Left flare spans x in [181, 195), y in [0, 14]
-        assert!(is_point_in_island_contour(185, 6, state));
-        assert!(is_point_in_island_contour(495, 14, state));
+        // The flare narrows continuously from x=181 at the top to x=195 at y=14.
+        assert!(is_point_in_island_contour(194, 6, state));
+        assert!(!is_point_in_island_contour(185, 6, state));
+        assert!(!is_point_in_island_contour(495, 14, state));
         // Directly beneath left/right ear flares at y = 20 must pass through
         assert!(!is_point_in_island_contour(185, 20, state));
         assert!(!is_point_in_island_contour(495, 20, state));
@@ -145,8 +180,8 @@ mod tests {
         assert!(!is_point_in_island_contour(195, 38, state));
         assert!(!is_point_in_island_contour(485, 38, state));
         // Inside rounded curve along bottom edge center-left / center-right
-        assert!(is_point_in_island_contour(214, 38, state));
-        assert!(is_point_in_island_contour(466, 38, state));
+        assert!(is_point_in_island_contour(215, 38, state));
+        assert!(is_point_in_island_contour(465, 38, state));
 
         let expanded = HitTestState {
             is_expanded: true,
@@ -217,11 +252,12 @@ mod tests {
             ..compact_state()
         };
         assert!(tucked.is_tucked());
-        // 116px wide -> x in [282, 398], 6px flare -> [276, 404], height 6px
-        assert!(is_point_in_island_contour(340, 3, tucked));
-        assert!(is_point_in_island_contour(278, 3, tucked));
-        assert!(!is_point_in_island_contour(340, 7, tucked));
-        assert!(!is_point_in_island_contour(250, 3, tucked));
+        // 96px center -> x in [292, 388], 22px S-curve wings -> [270, 410], height 8px
+        assert!(is_point_in_island_contour(340, 4, tucked));
+        assert!(is_point_in_island_contour(286, 4, tucked));
+        assert!(!is_point_in_island_contour(275, 4, tucked));
+        assert!(!is_point_in_island_contour(340, 9, tucked));
+        assert!(!is_point_in_island_contour(260, 4, tucked));
 
         let lyrics_override = HitTestState {
             is_window_maximized: true,

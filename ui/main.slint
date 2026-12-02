@@ -1,7 +1,7 @@
 // Fidra Island — 2-Column Adaptive Dynamic Island Layout & Motion Graphics
 
 import { IconButton } from "components/controls.slint";
-import { EarFlares } from "components/ear_flares.slint";
+import { NotchShell } from "components/ear_flares.slint";
 import { CompactLayer } from "components/compact_layer.slint";
 import { PlayerColumn } from "components/player_column.slint";
 import { LyricsColumn } from "components/lyrics_column.slint";
@@ -107,7 +107,7 @@ export component MainWindow inherits Window {
     in-out property <length> target-island-width: is-expanded
         ? ((expanded-page == 1 || lyrics-enabled) ? 610px : 320px)
         : (is-tucked
-        ? 116px
+        ? 96px
         : (show-lyrics
         ? Math.clamp(lyric-width, 280px, 420px)
         : (compact-comp.has-hover ? 310px : 290px)));
@@ -118,13 +118,18 @@ export component MainWindow inherits Window {
         easing: cubic-bezier(0.34, 1.40, 0.64, 1.0);
     }
 
-    in-out property <length> target-island-height: is-expanded ? 184px : (is-tucked ? 6px : 38px);
+    in-out property <length> target-island-height: is-expanded ? 184px : (is-tucked ? 8px : 38px);
     in-out property <length> current-island-height: target-island-height;
-    in-out property <length> current-flare-size: is-tucked ? 6px : 14px;
-    in-out property <length> current-flare-height: is-tucked ? 3.5px : 14px;
-    animate current-island-height, current-flare-size, current-flare-height {
+    in-out property <length> current-flare-size: is-tucked ? 22px : 14px;
+    in-out property <length> current-corner-radius: is-expanded ? 26px : (is-tucked ? 8px : 19px);
+    animate current-island-height, current-flare-size, current-corner-radius {
         duration: is-expanded ? 310ms : 300ms;
         easing: is-tucked ? cubic-bezier(0.34, 1.24, 0.64, 1.0) : cubic-bezier(0.34, 1.36, 0.64, 1.0);
+    }
+    in-out property <float> current-tuck-morph: is-tucked ? 1.0 : 0.0;
+    animate current-tuck-morph {
+        duration: is-expanded ? 280ms : 300ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
 
     expand-hover-guard := TouchArea {
@@ -145,23 +150,29 @@ export component MainWindow inherits Window {
         height: current-island-height + 12px;
         background: transparent;
 
-        // Main Obsidian Container (Solid #09090B top matching tangential ear flares)
+        // Unified Single-Path Obsidian Shell (Seamless Wings + Body + Outer Rim)
+        NotchShell {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: root.current-island-height + 2px;
+            island-width: root.current-island-width;
+            island-height: root.current-island-height;
+            flare-width: root.current-flare-size;
+            corner-radius: root.current-corner-radius;
+            tuck-morph: root.current-tuck-morph;
+        }
+
+        // Content Clipping Viewport (transparent; NotchShell renders the silhouette & rim)
         island := Rectangle {
             x: current-flare-size;
             y: -12px;
             width: current-island-width;
             height: current-island-height + 12px;
-            border-bottom-left-radius: is-expanded ? 26px : (is-tucked ? 5px : 19px);
-            border-bottom-right-radius: is-expanded ? 26px : (is-tucked ? 5px : 19px);
-            background: @linear-gradient(180deg, #09090B 0%, #0E1015 100%);
-            border-width: 1px;
-            border-color: #262936;
+            border-bottom-left-radius: current-corner-radius;
+            border-bottom-right-radius: current-corner-radius;
+            background: transparent;
             clip: true;
-
-            animate border-bottom-left-radius, border-bottom-right-radius {
-                duration: is-expanded ? 310ms : 300ms;
-                easing: is-tucked ? cubic-bezier(0.34, 1.24, 0.64, 1.0) : cubic-bezier(0.34, 1.36, 0.64, 1.0);
-            }
 
             // Dynamic Adaptive Ambient Glow (Soft diffuse wash across entire island background)
             Rectangle {
@@ -191,13 +202,13 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // 1px Specular Top Rim Highlight for physical glass realism
+            // Subtle Top Rim Highlight (only in expanded mode; keeps tucked/compact top bezel pure #09090B)
             Rectangle {
-                x: 0;
+                x: (parent.width - self.width) / 2;
                 y: 12px;
-                width: 100%;
+                width: 72%;
                 height: 1px;
-                opacity: is-tucked ? 0.28 : 1.0;
+                opacity: is-expanded ? 0.55 : 0.0;
                 background: @linear-gradient(90deg, transparent 5%, #FFFFFF2E 30%, #FFFFFF40 50%, #FFFFFF2E 70%, transparent 95%);
                 animate opacity {
                     duration: 240ms;
@@ -471,14 +482,6 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-        }
-
-        // Tangential Ear Flares for smooth screen-top continuity
-        EarFlares {
-            island-width: root.current-island-width;
-            island-height: root.current-island-height;
-            flare-size: root.current-flare-size;
-            flare-height: root.current-flare-height;
         }
     }
 }

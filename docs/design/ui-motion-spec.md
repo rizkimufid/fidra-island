@@ -9,10 +9,10 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 | Element | Tucked Sliver | Compact (Resting) | Compact (Hover) | Compact (Lyrics) | Expanded (Player) | Expanded (2-Col Lyrics) |
 |---|---:|---:|---:|---:|---:|---:|
 | **Root Window** | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` |
-| **Island Width** | `116px` | `290px` | `310px` | `280px – 420px` | `320px` | `610px` |
-| **Island Height** | `6px` | `38px` | `38px` | `38px` | `184px` (`184px` hit-test) | `184px` (`184px` hit-test) |
-| **Bottom Radius** | `5px` | `19px` | `19px` | `19px` | `26px` | `26px` |
-| **Ear Flares (L/R)** | `6 x 3.5px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` |
+| **Island Width** | `96px` center (`140px` with wings) | `290px` | `310px` | `280px – 420px` | `320px` | `610px` |
+| **Island Height** | `8px` | `38px` | `38px` | `38px` | `184px` (`184px` hit-test) | `184px` (`184px` hit-test) |
+| **Bottom Radius** | `8px` meniscus curve | `19px` | `19px` | `19px` | `26px` | `26px` |
+| **Ear Flares (L/R)** | `22px` wing, `30px` S-curve span | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` |
 
 > [!IMPORTANT]
 > The root `Window` dimensions (`680px x 220px`) are fixed forever. Never animate root window size.
@@ -27,7 +27,7 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 | **Specular Top Hardware Rim** | `1px` `@linear-gradient(180deg, #FFFFFF28 0%, #FFFFFF05 100%)` |
 | **Island Body Gradient** | `@linear-gradient(180deg, #09090B 0%, #0E1015 100%)` |
 | **Adaptive Cover Art Ambience** | Dynamic vibrant tint extracted from album art with 600ms ease-in-out transition |
-| **Island Border** | `#262936` (`1px`), ear flare outer stroke `#222530` |
+| **Island Border** | Single continuous `1px` rim path, fading from transparent to `#262936` and back |
 | **Compact Pill Surface / Border** | `#14161F` / `#242938` |
 | **Primary Text (Track / Active Lyric)** | `#FFFFFF` / `#F8FAFC` |
 | **Secondary Text (Artist / Album)** | `#A1A1AA` |
@@ -42,24 +42,24 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 
 - **Bidirectional Organic Spring Curves:**
   - **Width (Expand, Collapse, Tuck, Untuck):** `cubic-bezier(0.34, 1.40, 0.64, 1.0)` (`350ms` when expanding, `340ms` when collapsing/tucking/untucking).
-  - **Height, Corner Radius & Ear Flares:** `cubic-bezier(0.34, 1.36, 0.64, 1.0)` (`310ms` expand, `300ms` compact/untuck) and safety-bounded tuck spring `cubic-bezier(0.34, 1.24, 0.64, 1.0)` (`300ms` into tucked mode so `184px -> 6px` stays safely above `y = 0`).
+  - **Height, Corner Radius & Ear Flares:** `cubic-bezier(0.34, 1.36, 0.64, 1.0)` (`310ms` expand, `300ms` compact/untuck) and safety-bounded tuck spring `cubic-bezier(0.34, 1.24, 0.64, 1.0)` (`300ms` into tucked mode so `184px -> 8px` stays safely above `y = 0`). The single-path shell interpolates its side control points over `300ms` during tuck and `280ms` during expansion.
   - **Expanded Header Bezel Glide:** Top branding/toolbar row glides `y: -4px -> 7px` (`280ms` spring expand, `140ms` collapse).
 - **Hover Lifecycle, Stabilizer & Maximized-Window Auto-Tuck:**
   - Expand delay on hover enter: `0ms` (instant expand from both Compact Poni and Tucked Sliver).
-  - Unclipped `expand-hover-guard` (`TouchArea` matching expanded bounds) prevents mid-animation hover dropouts while morphing out of the `6px` tucked sliver.
+  - Unclipped `expand-hover-guard` (`TouchArea` matching expanded bounds) prevents mid-animation hover dropouts while morphing out of the `8px` tucked meniscus.
   - Collapse grace period on hover exit (when unpinned): `320ms`.
-  - **Auto-Tuck Rule (`is-tucked`):** Shrinks to the `116 x 6px` top-edge micro-sliver (`36 x 2px` accent bar) whenever the frontmost visible window on the primary display is **Maximized** or **Fullscreen**, **except** when `lyrics-enabled == true` or `prayer-alert == true` (in which case the `38px` compact poni remains visible).
-  - **Seamless `CompactLayer` Bezel-Glide & Crossfade:** Compact content (`status-row` / `lyrics-row`, crossfading over `180ms`) stays mounted at `Math.max(parent.width, 280px)` to prevent horizontal squishing; tucking glides upward and fades out in `140ms`, untucking fades in with a `75ms` delay on a `240ms` spring, and the `36 x 2px` sliver indicator animates width with a `320ms` spring (`cubic-bezier(0.34, 1.45, 0.64, 1.0)`). Binding `CompactLayer.is-tucked` to `tuck-eligible` eliminates status-pill flashes during `Tucked <-> Expanded` morphs.
+  - **Auto-Tuck Rule (`is-tucked`):** Shrinks to a `96 x 8px` top-edge meniscus with `22px` wings on each side (`38 x 2px` tapered accent bar) whenever the frontmost visible window on the primary display is **Maximized** or **Fullscreen**, **except** when `lyrics-enabled == true` or `prayer-alert == true` (in which case the `38px` compact poni remains visible).
+  - **Seamless `CompactLayer` Bezel-Glide & Crossfade:** Compact content (`status-row` / `lyrics-row`, crossfading over `180ms`) stays mounted at `Math.max(parent.width, 280px)` to prevent horizontal squishing; tucking glides upward and fades out in `140ms`, untucking fades in with a `75ms` delay on a `240ms` spring, and the `38 x 2px` sliver indicator animates width with a `320ms` spring (`cubic-bezier(0.34, 1.45, 0.64, 1.0)`). Binding `CompactLayer.is-tucked` to `tuck-eligible` eliminates status-pill flashes during `Tucked <-> Expanded` morphs.
+  - **Click-through contour:** Win32 hit-testing follows the same two side Bézier curves as the shell at each settled size, so transparent pixels around the wings and bottom corners remain clickable in the window beneath.
 - **Expanded 3-Wave Cascade:**
   - **Wave 1 (Album Art + Track Info):** `delay: 35ms`, `y: -10px -> 0px`, `duration: 300ms` (`cubic-bezier(0.34, 1.32, 0.64, 1.0)`).
   - **Wave 2 (Progress Bar + Timestamps):** `delay: 75ms`, `y: -12px -> 0px`, `duration: 320ms` (`cubic-bezier(0.34, 1.32, 0.64, 1.0)`).
   - **Wave 3 (Transport Controls):** `delay: 110ms`, `y: -14px -> 0px`, `duration: 340ms` (`cubic-bezier(0.34, 1.38, 0.64, 1.0)`).
   - **Lyrics Column Unfold:** `delay: 130ms`, `x: 14px -> 0px`, `duration: 380ms`.
-- **Kinetic Waterfall Lyric Stream:**
-  - Unlike rigid clipped boxes, the entire lyric column flows as a continuous physical stream.
-  - Incoming active line rolls up `y: +18px -> 0px`, scaling up from `12px` to `15.5px` bold and fading `opacity: 0.4 -> 1.0`.
-  - Outgoing previous line rolls up `y: 0px -> -18px`, scaling down from `15.5px` to `12px` and dimming `opacity: 1.0 -> 0.4`.
-  - Deceleration easing: `cubic-bezier(0.16, 1.0, 0.3, 1.0)` over `340ms`.
+- **Five-Line Lyric View:**
+  - Show the active lyric plus up to two preceding and two following entries. English lyrics use their measured wrapped text height instead of reserving space for romanization; a short five-entry group fits in the `128px` viewport.
+  - Long lyrics and romanized subtitles use `word-wrap` and expand their entries, pushing neighbors outward. The active entry remains centered, while the outer entries may clip at the viewport edge when the text needs more room.
+  - Active text is `15px` bold; surrounding text is `12px` with distance-based opacity. Neighbor positions ease over `280ms` using `cubic-bezier(0.22, 1.0, 0.36, 1.0)`. Short word-synced lines retain karaoke coloring; wrapped lines show the complete lyric.
 - **Expanded Carousel Slider (Page 0: Media / Page 1: Jadwal Sholat):**
   - **Horizontal Slide:** `340ms` duration with `cubic-bezier(0.22, 1.0, 0.36, 1.0)` easing. Page 0 slides `0px -> -parent.width`, Page 1 slides `parent.width -> 0px`.
   - **Pagination Indicators:** Interactive pill dots at bottom center (`14px` active pill vs `5px` inactive dot) with emerald `#10B981` highlight for prayer mode.
