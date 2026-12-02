@@ -6,9 +6,13 @@ export component PrayerCard inherits Rectangle {
     in property <string> prayer-name: "Maghrib";
     in property <string> prayer-countdown: "15m";
     in property <bool> prayer-alert: false;
+    in property <string> prayer-location: "DKI Jakarta (WIB)";
+    in property <string> prayer-timezone: "Waktu Indonesia Barat";
+    in property <bool> is-locating: false;
     in property <[PrayerRow]> schedule: [];
-    out property <bool> has-hover: card-touch.has-hover;
+    out property <bool> has-hover: card-touch.has-hover || relocate-touch.has-hover;
     callback scroll-page(int);
+    callback relocate();
 
     background: transparent;
 
@@ -28,7 +32,7 @@ export component PrayerCard inherits Rectangle {
     VerticalLayout {
         spacing: 8px;
 
-        // Header Row: City on left, Upcoming countdown badge on right
+        // Header Row: City on left, Relocate button + Countdown badge on right
         HorizontalLayout {
             height: 22px;
             alignment: space-between;
@@ -55,54 +59,129 @@ export component PrayerCard inherits Rectangle {
                 }
 
                 Text {
-                    text: "•  DKI Jakarta (WIB)";
+                    text: "•  " + root.prayer-location;
                     font-size: 10px;
                     font-weight: 500;
                     color: #64748B;
+                    max-width: 170px;
+                    overflow: elide;
                     vertical-alignment: center;
                 }
             }
 
-            // Countdown Status Pill
-            Rectangle {
-                height: 20px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 10px;
-                background: root.prayer-alert ? #451A03 : #064E3B44;
-                border-width: 1px;
-                border-color: root.prayer-alert ? #F59E0B : #10B98166;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
 
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 5px;
-                    alignment: center;
+                // Manual Relocate Button (on-demand position refresh)
+                Rectangle {
+                    height: 20px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 10px;
+                    background: root.is-locating
+                        ? #0C4A6E55
+                        : (relocate-touch.has-hover ? #1E293BCC : #12141C99);
+                    border-width: 1px;
+                    border-color: root.is-locating
+                        ? #38BDF888
+                        : (relocate-touch.has-hover ? #475569 : #232733);
 
-                    Rectangle {
-                        width: 5px;
-                        height: 5px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 2.5px;
-                        background: root.prayer-alert ? #F59E0B : #10B981;
+                    animate background, border-color {
+                        duration: 150ms;
+                        easing: ease-out;
                     }
 
-                    Text {
-                        text: root.prayer-name + " dalam " + root.prayer-countdown;
-                        font-size: 10px;
-                        font-weight: 700;
-                        color: root.prayer-alert ? #FDE68A : #6EE7B7;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 8px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        Image {
+                            width: 10px;
+                            height: 10px;
+                            y: (parent.height - self.height) / 2;
+                            source: @image-url("../../assets/icons/locate-fixed.svg");
+                            colorize: root.is-locating
+                                ? #38BDF8
+                                : (relocate-touch.has-hover ? #E2E8F0 : #94A3B8);
+                        }
+
+                        Text {
+                            text: root.is-locating ? "Mencari..." : "Relocate";
+                            font-size: 9px;
+                            font-weight: 700;
+                            color: root.is-locating
+                                ? #7DD3FC
+                                : (relocate-touch.has-hover ? #F8FAFC : #94A3B8);
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    relocate-touch := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if !root.is-locating {
+                                root.relocate();
+                            }
+                        }
+                        scroll-event(event) => {
+                            if event.delta-y < 0px || event.delta-x < 0px {
+                                root.scroll-page(1);
+                            } else if event.delta-y > 0px || event.delta-x > 0px {
+                                root.scroll-page(0);
+                            }
+                            accept
+                        }
+                    }
+                }
+
+                // Countdown Status Pill
+                Rectangle {
+                    height: 20px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 10px;
+                    background: root.prayer-alert ? #451A03 : #064E3B44;
+                    border-width: 1px;
+                    border-color: root.prayer-alert ? #F59E0B : #10B98166;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 5px;
+                        alignment: center;
+
+                        Rectangle {
+                            width: 5px;
+                            height: 5px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 2.5px;
+                            background: root.prayer-alert ? #F59E0B : #10B981;
+                        }
+
+                        Text {
+                            text: root.prayer-name + " dalam " + root.prayer-countdown;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: root.prayer-alert ? #FDE68A : #6EE7B7;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }
         }
 
-        // Prayer Schedule: 6 Cards Row
+        // Prayer Schedule: 6 Symmetrical Equal-Width Cards Row
         HorizontalLayout {
             height: 66px;
             spacing: 6px;
 
             for item in root.schedule: Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
                 border-radius: 10px;
                 background: item.is-next ? @linear-gradient(180deg, #10B9812A 0%, #064E3B18 100%) : #12141C80;
                 border-width: 1px;
@@ -124,6 +203,7 @@ export component PrayerCard inherits Rectangle {
                         font-weight: 700;
                         color: item.is-next ? #34D399 : #94A3B8;
                         horizontal-alignment: center;
+                        overflow: elide;
                     }
 
                     Text {
@@ -171,7 +251,7 @@ export component PrayerCard inherits Rectangle {
             }
         }
 
-        // Footer: Method & Precision Information
+        // Footer: Method & Timezone Information
         HorizontalLayout {
             height: 14px;
             alignment: space-between;
@@ -185,7 +265,7 @@ export component PrayerCard inherits Rectangle {
             }
 
             Text {
-                text: "Waktu Indonesia Barat";
+                text: root.prayer-timezone;
                 font-size: 9px;
                 font-weight: 500;
                 color: #64748B;

@@ -1,15 +1,20 @@
-//! Astronomical Islamic prayer time calculations (Kemenag / SIHAT & MWL standard).
+//! Astronomical Islamic prayer time calculations (Kemenag / SIHAT & MWL standard)
+//! and one-shot geolocation resolution.
 //!
 //! Provides pure, offline solar position and prayer time calculation with zero heavyweight
-//! external dependencies. Supports custom coordinates (e.g. Jakarta/WIB default) and standard
-//! Indonesian Kemenag twilight parameters (Fajr: 20°, Isha: 18°, Shafi'i Asr).
+//! external dependencies. Supports persisted/detected coordinates (with Jakarta/WIB fallback)
+//! and standard Indonesian Kemenag twilight parameters (Fajr: 20°, Isha: 18°, Shafi'i Asr).
+
+pub mod location;
+
+pub use location::{fetch_current_location, format_location_header, timezone_full_label};
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Standard prayer times for a single solar day.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrayerTimes {
-    /// Subuh (Fajr) start time in fractional hours (0.0 .. 24.0) local time.
+    /// Subuh (Fajr) start time in fractional hours (`0.0 .. 24.0`) local time.
     pub fajr: f64,
     /// Terbit matahari (Sunrise) in fractional hours.
     pub sunrise: f64,
@@ -26,26 +31,28 @@ pub struct PrayerTimes {
 /// Active prayer status and countdown to the upcoming prayer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrayerStatus {
-    /// Name of the current active prayer window (e.g. "Dzuhur").
+    /// Name of the current active prayer window (e.g. `"Dzuhur"`).
     pub current_name: String,
-    /// Name of the next upcoming prayer (e.g. "Ashar").
+    /// Name of the next upcoming prayer (e.g. `"Ashar"`).
     pub next_name: String,
-    /// Formatted time of the upcoming prayer (e.g. "15:18").
+    /// Formatted time of the upcoming prayer (e.g. `"15:18"`).
     pub next_time_str: String,
-    /// Countdown string remaining until next prayer (e.g. "45m" or "2j 10m").
+    /// Countdown string remaining until next prayer (e.g. `"45m"` or `"2j 10m"`).
     pub countdown_str: String,
     /// Total seconds remaining until the next prayer.
     pub seconds_remaining: u32,
-    /// Whether an adhan/alert should trigger (e.g. within 60s of arrival).
+    /// Whether an adhan/alert should trigger (within 120s of arrival).
     pub is_alert: bool,
 }
 
 /// Geographic coordinates for prayer calculation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GeoLocation {
+    /// Latitude in decimal degrees (`-90.0 ..= 90.0`).
     pub latitude: f64,
+    /// Longitude in decimal degrees (`-180.0 ..= 180.0`).
     pub longitude: f64,
-    /// Timezone UTC offset in hours (e.g. +7.0 for WIB, +8.0 for WITA, +9.0 for WIT).
+    /// Timezone UTC offset in hours (e.g. `+7.0` for WIB, `+8.0` for WITA, `+9.0` for WIT).
     pub timezone_offset: f64,
 }
 
@@ -60,7 +67,7 @@ impl Default for GeoLocation {
     }
 }
 
-/// Calculates prayer times for a given Julian Day, location, and Kemenag twilight angles.
+/// Calculates prayer times for a given Gregorian date, location, and Kemenag twilight angles.
 pub fn calculate_prayer_times(year: i32, month: u32, day: u32, loc: GeoLocation) -> PrayerTimes {
     let jd = julian_day(year, month, day);
     let d = jd - 2451545.0;
@@ -126,8 +133,11 @@ pub fn calculate_prayer_times(year: i32, month: u32, day: u32, loc: GeoLocation)
 /// Formatted schedule row for UI presentation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrayerScheduleItem {
+    /// Indonesian prayer name (e.g. `"Subuh"`, `"Dzuhur"`).
     pub name: String,
+    /// Local wall-clock time formatted as `HH:mm`.
     pub time_str: String,
+    /// Whether this item is the next upcoming prayer.
     pub is_next: bool,
 }
 
@@ -145,7 +155,6 @@ pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerS
     let current_frac =
         current_hour as f64 + (current_min as f64 / 60.0) + (current_sec as f64 / 3600.0);
 
-    // Approximate UTC date to Julian Day
     let days_since_epoch = (now as f64 + loc.timezone_offset * 3600.0) / 86400.0;
     let (year, month, day) = civil_from_days(days_since_epoch as i64);
 
@@ -199,7 +208,7 @@ pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerS
         next_time_str,
         countdown_str,
         seconds_remaining,
-        is_alert: seconds_remaining <= 120, // Alert 2 menit sebelum waktu sholat
+        is_alert: seconds_remaining <= 120,
     };
 
     let schedule_items: Vec<PrayerScheduleItem> = schedule
@@ -263,11 +272,8 @@ mod tests {
         let loc = GeoLocation::default();
         let prayers = calculate_prayer_times(2026, 11, 26, loc);
 
-        // Subuh di Jakarta biasanya antara 04:00 - 04:45
         assert!(prayers.fajr >= 4.0 && prayers.fajr <= 4.75);
-        // Dzuhur antara 11:30 - 12:15
         assert!(prayers.dhuhr >= 11.5 && prayers.dhuhr <= 12.25);
-        // Maghrib antara 17:45 - 18:25
         assert!(prayers.maghrib >= 17.75 && prayers.maghrib <= 18.5);
     }
 

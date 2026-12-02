@@ -3,13 +3,14 @@
 use std::{
     cell::RefCell,
     rc::Rc,
-    sync::{mpsc, Arc, Mutex},
+    sync::{atomic::AtomicBool, mpsc, Arc, Mutex},
     time::Duration,
 };
 
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::{
+    app::state::spawn_location_lookup,
     config::{self, AppConfig},
     logging,
     lyrics::LyricContext,
@@ -36,6 +37,7 @@ pub(crate) fn wire_ui_callbacks(
     cmd_tx: mpsc::Sender<MediaCommand>,
     lyric_context_shared: Arc<Mutex<LyricContext>>,
     shared_cfg: Arc<Mutex<AppConfig>>,
+    locating_in_flight: Arc<AtomicBool>,
 ) {
     let tx_toggle = cmd_tx.clone();
     window.on_toggle_playback(move || {
@@ -109,13 +111,25 @@ pub(crate) fn wire_ui_callbacks(
     });
 
     let pin_window = window.as_weak();
-    let pin_cfg = shared_cfg;
+    let pin_cfg = Arc::clone(&shared_cfg);
     window.on_toggle_pinned(move || {
         if let Some(w) = pin_window.upgrade() {
             let is_pinned = !w.get_is_pinned();
             w.set_is_pinned(is_pinned);
             persist_config(&pin_cfg, |c| c.is_pinned = is_pinned);
         }
+    });
+
+    let reloc_window = window.as_weak();
+    let reloc_cfg = shared_cfg;
+    let reloc_flag = locating_in_flight;
+    window.on_relocate_prayer(move || {
+        spawn_location_lookup(
+            reloc_window.clone(),
+            Arc::clone(&reloc_cfg),
+            Arc::clone(&reloc_flag),
+            "manual relocate",
+        );
     });
 
     let exp_window = window.as_weak();

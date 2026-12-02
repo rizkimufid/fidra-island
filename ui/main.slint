@@ -64,6 +64,9 @@ export component MainWindow inherits Window {
     in-out property <string> prayer-name: "";
     in-out property <string> prayer-countdown: "";
     in-out property <bool> prayer-alert: false;
+    in-out property <string> prayer-location: "DKI Jakarta (WIB)";
+    in-out property <string> prayer-timezone: "Waktu Indonesia Barat";
+    in-out property <bool> prayer-locating: false;
     in property <[PrayerRow]> prayer-schedule: [];
     in-out property <int> expanded-page: 0;
 
@@ -78,6 +81,7 @@ export component MainWindow inherits Window {
     callback toggle-lyrics();
     callback toggle-romanize();
     callback page-changed(int);
+    callback relocate-prayer();
     callback seek(float);
     callback seek-to-lyric(int);
     callback hover-changed(bool);
@@ -405,10 +409,16 @@ export component MainWindow inherits Window {
                             prayer-name: root.prayer-name;
                             prayer-countdown: root.prayer-countdown;
                             prayer-alert: root.prayer-alert;
+                            prayer-location: root.prayer-location;
+                            prayer-timezone: root.prayer-timezone;
+                            is-locating: root.prayer-locating;
                             schedule: root.prayer-schedule;
                             scroll-page(page) => {
                                 root.expanded-page = page;
                                 root.page-changed(page);
+                            }
+                            relocate => {
+                                root.relocate-prayer();
                             }
                         }
                     }

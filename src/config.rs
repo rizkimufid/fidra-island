@@ -27,6 +27,8 @@ pub struct AppConfig {
     pub longitude: f64,
     /// Timezone UTC offset in hours (default: +7.0 WIB).
     pub timezone_offset: f64,
+    /// Human-readable city or region label for prayer display (default: "DKI Jakarta").
+    pub location_name: String,
 }
 
 impl Default for AppConfig {
@@ -40,6 +42,7 @@ impl Default for AppConfig {
             latitude: -6.2088,
             longitude: 106.8456,
             timezone_offset: 7.0,
+            location_name: "DKI Jakarta".to_string(),
         }
     }
 }
@@ -101,6 +104,7 @@ mod tests {
             latitude: -6.2088,
             longitude: 106.8456,
             timezone_offset: 7.0,
+            location_name: "Bandung".to_string(),
         };
 
         save_to(&path, &original).expect("save config");

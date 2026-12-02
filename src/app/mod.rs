@@ -21,7 +21,10 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::{
     app::{
         callbacks::{persist_config, wire_ui_callbacks},
-        state::{apply_snapshot, update_system_status, SystemStatusCache},
+        state::{
+            apply_prayer_location_labels, apply_snapshot, spawn_location_lookup,
+            update_system_status, SystemStatusCache,
+        },
     },
     config, logging,
     lyrics::{self, LyricContext},
@@ -53,6 +56,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     window.set_is_pinned(initial_cfg.is_pinned);
     window.set_romanize_enabled(initial_cfg.romanize_enabled);
     window.set_prayer_enabled(initial_cfg.prayer_enabled);
+    apply_prayer_location_labels(&window, &initial_cfg);
     platform::set_lyrics_enabled(initial_cfg.lyrics_enabled);
     platform::set_startup_state(initial_cfg.launch_at_startup);
 
@@ -359,22 +363,35 @@ pub fn run() -> Result<(), slint::PlatformError> {
         }
     });
 
+    let locating_in_flight = Arc::new(AtomicBool::new(false));
     wire_ui_callbacks(
         &window,
         cmd_tx,
         lyric_context_shared,
         Arc::clone(&shared_cfg),
+        Arc::clone(&locating_in_flight),
     );
 
-    // Initial system status update & deduplicated 5-second refresh (minute clock + battery).
+    // One-shot startup geolocation fetch (non-blocking; no realtime polling).
+    if initial_cfg.prayer_enabled {
+        spawn_location_lookup(
+            window.as_weak(),
+            Arc::clone(&shared_cfg),
+            Arc::clone(&locating_in_flight),
+            "startup",
+        );
+    }
+
+    // Initial system status update & deduplicated 5-second refresh (minute clock + battery + offline prayer math).
     let sys_cache = Rc::new(RefCell::new(SystemStatusCache::default()));
-    update_system_status(&window, &mut sys_cache.borrow_mut());
+    update_system_status(&window, &shared_cfg, &mut sys_cache.borrow_mut());
     let sys_window = window.as_weak();
     let sys_cache_timer = Rc::clone(&sys_cache);
+    let sys_cfg = Arc::clone(&shared_cfg);
     let sys_timer = Timer::default();
     sys_timer.start(TimerMode::Repeated, Duration::from_secs(5), move || {
         if let Some(w) = sys_window.upgrade() {
-            update_system_status(&w, &mut sys_cache_timer.borrow_mut());
+            update_system_status(&w, &sys_cfg, &mut sys_cache_timer.borrow_mut());
         }
     });
 
