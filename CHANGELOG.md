@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[profile.release]` optimizations (`opt-level = "s"`, `lto = "thin"`, `codegen-units = 1`, `strip = true`).
 
 ### Changed
-- Expanded lyrics now show the active line with up to two lines on each side, use compact content-based spacing, and wrap long lyrics and romanized subtitles instead of truncating them.
+- Expanded lyrics now show the active line with up to two lines on each side, use compact content-based spacing, wrap long lyrics and romanized subtitles, and scroll the persistent ribbon smoothly as the active line advances.
 - Unified product and crate naming to **Fidra Island** (`fidra-island`).
 - Removed `docs` and `Cargo.lock` from `.gitignore` so documentation and lockfile are version-controlled.
 - Replaced per-poll thumbnail cloning with incremental `ThumbnailUpdate` deltas.
