@@ -74,6 +74,21 @@ pub(crate) fn wire_ui_callbacks(
         }
     });
 
+    let source_window = window.as_weak();
+    let source_tx = cmd_tx.clone();
+    let source_cfg = Arc::clone(&shared_cfg);
+    window.on_cycle_lyrics_source(move || {
+        let next = source_cfg
+            .lock()
+            .map(|cfg| cfg.lyrics_source.next())
+            .unwrap_or_default();
+        if let Some(w) = source_window.upgrade() {
+            w.set_lyrics_source(next.ui_index());
+            let _ = source_tx.send(MediaCommand::SetLyricsSource(next));
+            persist_config(&source_cfg, |cfg| cfg.lyrics_source = next);
+        }
+    });
+
     let lyrics_window = window.as_weak();
     let tx_lyrics = cmd_tx;
     let lyrics_cfg = Arc::clone(&shared_cfg);

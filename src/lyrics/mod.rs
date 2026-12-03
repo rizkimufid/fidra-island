@@ -8,6 +8,7 @@
 
 pub mod cache;
 pub mod client;
+pub mod netease;
 pub mod parser;
 pub mod romanize;
 
@@ -20,6 +21,35 @@ pub use parser::parse_lrc;
 #[allow(unused_imports)]
 pub use romanize::romanize_line;
 use serde::{Deserialize, Serialize};
+
+/// User-selected provider for timestamped lyrics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsSource {
+    /// Community-maintained LRCLIB catalog.
+    #[default]
+    Lrclib,
+    /// NetEase Cloud Music's public lyric catalog.
+    NetEase,
+}
+
+impl LyricsSource {
+    /// Returns the stable value used by the Slint source selector.
+    pub const fn ui_index(self) -> i32 {
+        match self {
+            Self::Lrclib => 0,
+            Self::NetEase => 1,
+        }
+    }
+
+    /// Returns the next available source in the selector.
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Lrclib => Self::NetEase,
+            Self::NetEase => Self::Lrclib,
+        }
+    }
+}
 
 /// A single timestamped lyric line, optionally enriched with word-level timestamps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -175,13 +205,29 @@ pub fn is_japanese(text: &str) -> bool {
     })
 }
 
-/// Convenience entrypoint fetching lyrics using default cache directory and wall-clock timestamp.
-pub fn fetch_lyrics(title: &str, artist: &str, duration_sec: f64) -> Option<LyricsData> {
+/// Fetches timestamped lyrics from the selected provider and its separate disk cache.
+pub fn fetch_lyrics_from_source(
+    source: LyricsSource,
+    title: &str,
+    artist: &str,
+    duration_sec: f64,
+) -> Option<LyricsData> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    fetch_lyrics_with_cache(title, artist, duration_sec, &cache_dir(), now)
+    match source {
+        LyricsSource::Lrclib => {
+            fetch_lyrics_with_cache(title, artist, duration_sec, &cache_dir(), now)
+        }
+        LyricsSource::NetEase => netease::fetch_lyrics_with_cache(
+            title,
+            artist,
+            duration_sec,
+            &cache_dir().join("netease"),
+            now,
+        ),
+    }
 }
 
 #[cfg(test)]

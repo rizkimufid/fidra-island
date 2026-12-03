@@ -46,4 +46,6 @@ cargo doc --no-deps --open
 ### Testing Synced Lyrics
 - Play a track with known synced lyrics on Spotify, YouTube Music, or browser media.
 - Click the Lyrics icon in the top-right utility bar of the expanded island.
+- Click the `LRCLIB` / `NETEASE` label to switch providers while a song is playing; confirm the current song reloads, the choice survives restart, and switching back restores the previous provider's result.
+- Check that the ribbon shows at most four nearby entries while a long active lyric still wraps and scrolls smoothly to the next timestamp.
 - Test rapid track skipping (5+ tracks in a row) to confirm request deduplication and responsive playback timestamps.

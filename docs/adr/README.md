@@ -15,3 +15,4 @@ This directory captures significant architectural decisions made for **Fidra Isl
 | [0006](0006-disk-cache-and-distribution.md) | Persistent Lyrics Disk Cache with TTL and Release Distribution Pipeline | Accepted |
 | [0007](0007-scalable-architecture-and-adaptive-ambience.md) | Scalable Multi-Widget Architecture, <500-Line Code Limit, and Adaptive Ambience | Accepted |
 | [0008](0008-cross-process-layered-click-through.md) | Cross-Process Layered Click-Through & Deferred `HWND` Initialization | Accepted |
+| [0009](0009-selectable-lyrics-providers.md) | Make Synced Lyrics Provider Selectable | Accepted |

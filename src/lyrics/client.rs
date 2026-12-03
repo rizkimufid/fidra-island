@@ -189,7 +189,7 @@ pub(crate) fn try_lrclib_search(
     first_synced
 }
 
-fn url_encode(input: &str) -> String {
+pub(crate) fn url_encode(input: &str) -> String {
     let mut encoded = String::with_capacity(input.len() * 3);
     for b in input.bytes() {
         match b {

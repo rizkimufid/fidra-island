@@ -1,5 +1,7 @@
 //! Operating-system media session integration and cover art color analysis.
 
+use crate::lyrics::LyricsSource;
+
 pub mod color;
 #[cfg(target_os = "windows")]
 mod gsmtc;
@@ -76,4 +78,6 @@ pub enum MediaCommand {
     SeekSeconds(f64),
     /// Enable or disable live synced-lyrics lookup.
     SetLyricsEnabled(bool),
+    /// Switch the active synced-lyrics provider and reload the current track.
+    SetLyricsSource(LyricsSource),
 }

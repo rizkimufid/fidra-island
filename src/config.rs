@@ -3,6 +3,7 @@
 //! Uses atomic temp-file write + rename on save and `#[serde(default)]` on load
 //! so partial or upgraded configuration files never fail startup.
 
+use crate::lyrics::LyricsSource;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,8 @@ use std::path::{Path, PathBuf};
 pub struct AppConfig {
     /// Whether synced lyrics display is enabled.
     pub lyrics_enabled: bool,
+    /// Preferred provider for timestamped lyrics.
+    pub lyrics_source: LyricsSource,
     /// Whether the island stays expanded when the pointer leaves.
     pub is_pinned: bool,
     /// Whether Fidra Island launches automatically at Windows sign-in.
@@ -35,6 +38,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             lyrics_enabled: false,
+            lyrics_source: LyricsSource::Lrclib,
             is_pinned: false,
             launch_at_startup: false,
             romanize_enabled: true,
@@ -97,6 +101,7 @@ mod tests {
         let path = dir.join("config.json");
         let original = AppConfig {
             lyrics_enabled: true,
+            lyrics_source: LyricsSource::NetEase,
             is_pinned: true,
             launch_at_startup: false,
             romanize_enabled: true,
@@ -124,6 +129,7 @@ mod tests {
         let loaded = load_from(&path);
         assert!(loaded.lyrics_enabled);
         assert!(!loaded.is_pinned);
+        assert_eq!(loaded.lyrics_source, LyricsSource::Lrclib);
         assert!(!loaded.launch_at_startup);
 
         let _ = fs::remove_dir_all(&dir);

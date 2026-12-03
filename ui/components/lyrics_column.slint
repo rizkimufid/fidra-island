@@ -146,7 +146,7 @@ export component LyricsColumn inherits Rectangle {
                 word-current: root.lyric-word-current;
                 word-after: root.lyric-word-after;
                 accent: root.ambient-color;
-                fade: i == root.lyric-index ? 1.0 : (Math.abs(i - root.lyric-index) == 1 ? 0.58 : (Math.abs(i - root.lyric-index) == 2 ? 0.35 : 0.0));
+                fade: i == root.lyric-index ? 1.0 : (i == root.lyric-index - 1 || i == root.lyric-index + 1 ? 0.58 : (i == root.lyric-index + 2 ? 0.35 : 0.0));
 
                 changed y => {
                     if self.active { root.active-row-y = self.y; }

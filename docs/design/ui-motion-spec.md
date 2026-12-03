@@ -56,11 +56,12 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
   - **Wave 2 (Progress Bar + Timestamps):** `delay: 75ms`, `y: -12px -> 0px`, `duration: 320ms` (`cubic-bezier(0.34, 1.32, 0.64, 1.0)`).
   - **Wave 3 (Transport Controls):** `delay: 110ms`, `y: -14px -> 0px`, `duration: 340ms` (`cubic-bezier(0.34, 1.38, 0.64, 1.0)`).
   - **Lyrics Column Unfold:** `delay: 130ms`, `x: 14px -> 0px`, `duration: 380ms`.
-- **Five-Line Lyric View:**
-  - Show the active lyric plus up to two preceding and two following entries. English lyrics use their measured wrapped text height instead of reserving space for romanization; a short five-entry group fits in the `128px` viewport.
+- **Four-Line Lyric View:**
+  - Show the active lyric, one preceding entry, and two following entries. English lyrics use their measured wrapped text height instead of reserving space for romanization, balancing density in the `128px` viewport.
   - Long lyrics and romanized subtitles use `word-wrap` and expand their entries, pushing neighbors outward. The active entry remains centered, while the outer entries may clip at the viewport edge when the text needs more room.
   - All lyrics remain mounted in one vertically laid-out ribbon. The active row's measured position centers the ribbon, which scrolls over `440ms` using `cubic-bezier(0.22, 1.0, 0.36, 1.0)` when the lyric index changes. This preserves line continuity during scrolling.
   - Active text is `15px` bold; surrounding text is `12px` with distance-based opacity. Short word-synced lines retain karaoke coloring; wrapped lines show the complete lyric.
+  - The expanded toolbar shows a `62 x 22px` source selector labeled `LRCLIB` or `NETEASE` while lyrics are enabled. Clicking it changes the persisted provider and reloads lyrics for the current song.
 - **Expanded Carousel Slider (Page 0: Media / Page 1: Jadwal Sholat):**
   - **Horizontal Slide:** `340ms` duration with `cubic-bezier(0.22, 1.0, 0.36, 1.0)` easing. Page 0 slides `0px -> -parent.width`, Page 1 slides `parent.width -> 0px`.
   - **Pagination Indicators:** Interactive pill dots at bottom center (`14px` active pill vs `5px` inactive dot) with emerald `#10B981` highlight for prayer mode.

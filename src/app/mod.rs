@@ -27,7 +27,7 @@ use crate::{
         },
     },
     config, logging,
-    lyrics::{self, LyricContext},
+    lyrics::{self, LyricContext, LyricsSource},
     media::{MediaCommand, MediaController},
     platform::{self, TrayAction, COMPACT_LYRIC_MAX_WIDTH, COMPACT_LYRIC_MIN_WIDTH},
     LyricRow, MainWindow,
@@ -53,6 +53,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     // Apply persisted user preferences at startup.
     window.set_lyrics_enabled(initial_cfg.lyrics_enabled);
+    window.set_lyrics_source(initial_cfg.lyrics_source.ui_index());
     window.set_is_pinned(initial_cfg.is_pinned);
     window.set_romanize_enabled(initial_cfg.romanize_enabled);
     window.set_prayer_enabled(initial_cfg.prayer_enabled);
@@ -64,9 +65,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let lyric_context_shared = Arc::new(Mutex::new(LyricContext::default()));
 
     // Dedicated lyric fetcher thread with request deduplication and bounded cache.
-    let (lyric_fetch_tx, lyric_fetch_rx) = mpsc::channel::<(String, String, String, f64)>();
+    let (lyric_fetch_tx, lyric_fetch_rx) =
+        mpsc::channel::<(String, LyricsSource, String, String, f64)>();
     let (lyric_result_tx, lyric_result_rx) =
-        mpsc::channel::<(String, Option<lyrics::LyricsData>)>();
+        mpsc::channel::<(String, LyricsSource, Option<lyrics::LyricsData>)>();
     let lyric_shutdown = Arc::clone(&shutdown);
     thread::spawn(move || {
         let mut cache: HashMap<String, Option<lyrics::LyricsData>> = HashMap::new();
@@ -79,19 +81,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 req = newer;
             }
 
-            let (song_key, title, artist, duration) = req;
-            let result = if let Some(cached) = cache.get(&song_key) {
+            let (song_key, source, title, artist, duration) = req;
+            let cache_key = format!("{}:{song_key}", source.ui_index());
+            let result = if let Some(cached) = cache.get(&cache_key) {
                 cached.clone()
             } else {
-                let fetched = lyrics::fetch_lyrics(&title, &artist, duration);
+                let fetched = lyrics::fetch_lyrics_from_source(source, &title, &artist, duration);
                 if cache.len() >= LYRIC_CACHE_CAPACITY {
                     cache.clear();
                 }
-                cache.insert(song_key.clone(), fetched.clone());
+                cache.insert(cache_key, fetched.clone());
                 fetched
             };
 
-            if lyric_result_tx.send((song_key, result)).is_err() {
+            if lyric_result_tx.send((song_key, source, result)).is_err() {
                 break;
             }
         }
@@ -167,13 +170,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let mut controller = MediaController::new();
         let mut is_playing = false;
         let mut lyrics_enabled = initial_cfg.lyrics_enabled;
+        let mut lyrics_source = initial_cfg.lyrics_source;
         let mut cached_lyrics: Option<lyrics::LyricsData> = None;
         let mut last_song_key = String::new();
         let mut lyrics_dirty = false;
 
         while !worker_shutdown.load(Ordering::Relaxed) {
-            while let Ok((song_key, result)) = lyric_result_rx.try_recv() {
-                if song_key == last_song_key {
+            while let Ok((song_key, source, result)) = lyric_result_rx.try_recv() {
+                if song_key == last_song_key && source == lyrics_source {
                     cached_lyrics = result;
                     lyrics_dirty = true;
                 }
@@ -187,6 +191,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     MediaCommand::SeekFraction(fraction) => controller.seek_fraction(fraction),
                     MediaCommand::SeekSeconds(seconds) => controller.seek_seconds(seconds),
                     MediaCommand::SetLyricsEnabled(enabled) => lyrics_enabled = enabled,
+                    MediaCommand::SetLyricsSource(source) => {
+                        if lyrics_source != source {
+                            lyrics_source = source;
+                            last_song_key.clear();
+                            cached_lyrics = None;
+                            lyrics_dirty = true;
+                        }
+                    }
                 }
             }
 
@@ -209,6 +221,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         lyrics_dirty = true;
                         let _ = lyric_fetch_tx.send((
                             current_song_key.clone(),
+                            lyrics_source,
                             snapshot.title.clone(),
                             snapshot.artist.clone(),
                             snapshot.duration_seconds as f64,

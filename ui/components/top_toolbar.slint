@@ -6,15 +6,18 @@ export component TopToolbar inherits Rectangle {
     in property <int> active-page: 0;
     in property <bool> lyrics-enabled: false;
     in property <bool> romanize-enabled: true;
+    in property <int> lyrics-source: 0;
     in property <bool> is-pinned: false;
     out property <bool> has-hover:
         (root.active-page == 0 && lyrics-btn.has-hover)
         || (root.active-page == 0 && root.lyrics-enabled && roman-btn.has-hover)
+        || (root.active-page == 0 && root.lyrics-enabled && source-touch.has-hover)
         || pin-btn.has-hover
         || collapse-btn.has-hover;
 
     callback toggle-lyrics();
     callback toggle-romanize();
+    callback cycle-lyrics-source();
     callback toggle-pinned();
     callback toggle-expanded();
 
@@ -50,6 +53,34 @@ export component TopToolbar inherits Rectangle {
             radius: 6px;
             opacity: root.romanize-enabled || self.has-hover ? 1.0 : 0.45;
             clicked => { root.toggle-romanize(); }
+        }
+
+        Rectangle {
+            width: (root.active-page == 0 && root.lyrics-enabled) ? 62px : 0px;
+            height: 22px;
+            visible: root.active-page == 0 && root.lyrics-enabled;
+            border-radius: 6px;
+            background: #14161F;
+            border-width: 1px;
+            border-color: #303747;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.lyrics-source == 0 ? "LRCLIB" : "NETEASE";
+                color: #CBD5E1;
+                font-size: 9px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            source-touch := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: pointer;
+                clicked => { root.cycle-lyrics-source(); }
+            }
         }
 
         pin-btn := IconButton {

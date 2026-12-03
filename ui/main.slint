@@ -39,6 +39,7 @@ export component MainWindow inherits Window {
     in-out property <bool> is-expanded: false;
     in-out property <bool> is-pinned: false;
     in-out property <bool> lyrics-enabled: false;
+    in-out property <int> lyrics-source: 0;
     in-out property <bool> romanize-enabled: true;
     in-out property <bool> show-lyrics: false;
     in-out property <string> current-lyric-line: "";
@@ -82,6 +83,7 @@ export component MainWindow inherits Window {
     callback toggle-expanded();
     callback toggle-pinned();
     callback toggle-lyrics();
+    callback cycle-lyrics-source();
     callback toggle-romanize();
     callback page-changed(int);
     callback relocate-prayer();
@@ -355,9 +357,11 @@ export component MainWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         active-page: root.expanded-page;
                         lyrics-enabled: root.lyrics-enabled;
+                        lyrics-source: root.lyrics-source;
                         romanize-enabled: root.romanize-enabled;
                         is-pinned: root.is-pinned;
                         toggle-lyrics => { root.toggle-lyrics(); }
+                        cycle-lyrics-source => { root.cycle-lyrics-source(); }
                         toggle-romanize => { root.toggle-romanize(); }
                         toggle-pinned => { root.toggle-pinned(); }
                         toggle-expanded => { root.toggle-expanded(); }
