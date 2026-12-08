@@ -2,6 +2,7 @@
 
 import { BatteryRing } from "battery_ring.slint";
 import { EqualizerMini } from "equalizer.slint";
+import { NotificationBanner } from "notification_banner.slint";
 
 export component CompactLayer inherits Rectangle {
     in property <bool> is-expanded: false;
@@ -22,6 +23,9 @@ export component CompactLayer inherits Rectangle {
     in property <string> prayer-name: "";
     in property <string> prayer-countdown: "";
     in property <bool> prayer-alert: false;
+    in property <bool> notification-active: false;
+    in property <string> notification-app: "";
+    in property <string> notification-message: "";
     in property <color> ambient-color: #38BDF8;
 
     private property <color> sliver-accent: root.is-playing ? #1ED760 : root.ambient-color;
@@ -61,7 +65,7 @@ export component CompactLayer inherits Rectangle {
         status-row := Rectangle {
             width: 100%;
             height: 100%;
-            opacity: root.show-lyrics ? 0.0 : 1.0;
+            opacity: root.show-lyrics || root.notification-active ? 0.0 : 1.0;
             visible: self.opacity > 0.01;
 
             animate opacity {
@@ -189,7 +193,7 @@ export component CompactLayer inherits Rectangle {
         lyrics-row := Rectangle {
             width: 100%;
             height: 100%;
-            opacity: root.show-lyrics ? 1.0 : 0.0;
+            opacity: root.show-lyrics && !root.notification-active ? 1.0 : 0.0;
             visible: self.opacity > 0.01;
 
             animate opacity {
@@ -243,6 +247,19 @@ export component CompactLayer inherits Rectangle {
                     bar3: root.eq-bar3;
                     bar4: root.eq-bar4;
                 }
+            }
+        }
+
+        notification-row := NotificationBanner {
+            width: 100%;
+            height: 100%;
+            app-name: root.notification-app;
+            message: root.notification-message;
+            opacity: root.notification-active ? 1.0 : 0.0;
+            visible: self.opacity > 0.01;
+            animate opacity {
+                duration: 240ms;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
             }
         }
     }

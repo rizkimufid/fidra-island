@@ -1,6 +1,6 @@
 # System Architecture Overview
 
-Fidra Island uses a **3-thread event-driven architecture** to keep the Slint UI strictly responsive (`60fps+` animations, zero freezes) while interacting with blocking Windows WinRT APIs and remote HTTP lyrics endpoints.
+Fidra Island uses dedicated workers for media, lyrics, tray actions, and optional Windows notifications to keep the Slint UI responsive while interacting with WinRT APIs and remote HTTP lyrics endpoints.
 
 ## High-Level Threading & Data Flow
 
@@ -14,6 +14,7 @@ flowchart LR
 
     subgraph Media["Media Worker Thread"]
         Controller["MediaController<br/>(Windows GSMTC)"]
+        Volume["Core Audio default output<br/>(master level + mute)"]
         Timeline["Timeline Extrapolator<br/>(100ns FileTime delta)"]
         LyricCtx["LyricContext Resolver"]
     end
@@ -23,13 +24,26 @@ flowchart LR
         Providers["Selected LRCLIB / NetEase Client<br/>(ureq::Agent + LRC Parser)"]
     end
 
+    subgraph Notify["Notification Listener Worker"]
+        Listener["WinRT NotificationChanged"]
+        Snapshots["Toast snapshot fallback<br/>1.5 s while enabled"]
+        Queue["Bounded pill queue"]
+    end
+
     SlintUI -- "mpsc::Sender<MediaCommand>" --> Controller
     Controller -- "Weak::upgrade_in_event_loop" --> SlintUI
     Controller -- "mpsc (song_key, meta)" --> Dedup
     Dedup --> Providers
     Providers -- "mpsc (song_key, source, LyricsData)" --> LyricCtx
     SlintUI -- "source selection + MediaCommand" --> Controller
+    SlintUI -- "volume/mute MediaCommand" --> Volume
+    Volume -- "volume snapshot via upgrade_in_event_loop" --> SlintUI
     SlintUI -. "AtomicBool / AtomicI32" .-> HitTest
+    SlintUI -- "UI-thread RequestAccessAsync" --> Listener
+    Listener -. "subscription unavailable" .-> Snapshots
+    Listener --> Queue
+    Snapshots --> Queue
+    Queue -- "Weak::upgrade_in_event_loop" --> SlintUI
 ```
 
 ## Layer Responsibilities
@@ -43,11 +57,18 @@ flowchart LR
 ### 2. Application, Config, Logging & Platform Layer (`src/app.rs`, `src/config.rs`, `src/logging.rs`, `src/platform/`)
 - `src/main.rs` is a thin entrypoint delegating to `app::run()`.
 - `src/app.rs` owns the Slint event loop, UI timers, zero-CPU blocking tray action dispatcher, and thread-safe bridges (`mpsc` channels, `Arc<Mutex<LyricContext>>`, atomics).
-- `src/config.rs` atomically loads/saves user preferences (`lyrics_enabled`, `lyrics_source`, `is_pinned`, `launch_at_startup`) in `%APPDATA%\FidraIsland\config.json`.
+- `src/config.rs` atomically loads/saves user preferences, including notification enablement and opt-in message previews, in `%APPDATA%\FidraIsland\config.json`.
 - `src/logging.rs` writes UTC structured logs with `2 MiB` rotation under `%LOCALAPPDATA%\FidraIsland\logs\fidra-island.log`.
 - `src/platform/` (`windows/` + cross-platform `stub.rs`) encapsulates deferred `raw-window-handle-06` `HWND` setup, DPI-aware overlay centering, panic-safe cross-process click-through (`WS_EX_LAYERED` + dynamic `WS_EX_TRANSPARENT` + `WM_INPUT` + `WM_NCHITTEST` + `MA_NOACTIVATE`), `WM_DISPLAYCHANGE`/`WM_DPICHANGED` re-centering, native System Tray (`Shell_NotifyIconW`), Registry auto-start, and RAII `ComGuard` MTA initialization.
 - Enforces **Zero-CPU Idle**: `eq_timer` runs only while `is_playing == true`; `sys_timer` refreshes every `5s` and mutates Slint properties only when minute/battery values change; the tray dispatcher blocks in `recv()` with `0%` CPU.
 - Signals graceful shutdown to worker threads via `Arc<AtomicBool>` and removes the tray icon (`NIM_DELETE`) when the event loop exits.
+
+### Notification listener (`src/notifications/`)
+- The user enables the feature from the tray. `RequestAccessAsync` starts on the Slint UI thread; the worker waits for the result and subscribes only if Windows allows access.
+- Only newly added notification IDs are read. When event subscription is unavailable to an unpackaged EXE, the worker compares toast snapshots every 1.5 seconds while enabled; the first snapshot is a baseline, not a backlog. A bounded queue presents each pill for four seconds.
+- Up to 30 recent notices remain in memory for the current session and appear on the third expanded page. Disabling notifications or turning previews off clears this history.
+- With previews off, notification text is never extracted; only the source app name and a generic label reach Slint. No notification contents are persisted or logged.
+- A sparse signed MSIX identity companion is an optional distribution path for event-driven listening. The portable EXE uses the snapshot fallback when Windows permits it.
 
 ### 3. Media Integration & Color Extraction Layer (`src/media.rs`, `src/media/`)
 - Polls Windows `GlobalSystemMediaTransportControlsSessionManager` on a dedicated background thread (`250ms` cadence when playing, `1000ms` "doze off" when paused).

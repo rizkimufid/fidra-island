@@ -2,6 +2,8 @@
 
 use super::color::{extract_dominant_color, DEFAULT_AMBIENT_COLOR};
 use super::{MediaSnapshot, ThumbnailUpdate};
+mod selection;
+use selection::SessionSelector;
 use std::time::Instant;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
@@ -19,6 +21,7 @@ fn sync_debug_enabled() -> bool {
 /// Windows GSMTC media controller bound to a background worker thread.
 pub struct MediaController {
     manager: Option<GlobalSystemMediaTransportControlsSessionManager>,
+    selector: SessionSelector,
     last_manager_attempt: Option<Instant>,
     session: Option<GlobalSystemMediaTransportControlsSession>,
     last_thumb_key: String,
@@ -43,6 +46,7 @@ impl MediaController {
             .and_then(|op| op.get().ok());
         Self {
             manager,
+            selector: SessionSelector::new(),
             last_manager_attempt: None,
             session: None,
             last_thumb_key: String::new(),
@@ -84,42 +88,28 @@ impl MediaController {
             }
         };
 
-        // 1. Check designated current session
-        let mut session = manager.GetCurrentSession().ok();
-
-        // 2. Check if current session is actively playing
-        let is_current_playing = session
-            .as_ref()
-            .and_then(|s| s.GetPlaybackInfo().ok())
-            .and_then(|i| i.PlaybackStatus().ok())
-            == Some(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
-
-        // 3. If not actively playing, scan all available sessions
-        if !is_current_playing {
-            if let Ok(sessions) = manager.GetSessions() {
-                let mut fallback_session = None;
-                for s in sessions {
-                    if let Ok(info) = s.GetPlaybackInfo() {
-                        if let Ok(status) = info.PlaybackStatus() {
-                            if status
-                                == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
-                            {
-                                session = Some(s);
-                                fallback_session = None;
-                                break;
-                            } else if fallback_session.is_none() {
-                                fallback_session = Some(s);
-                            }
-                        }
-                    }
-                }
-                if session.is_none() {
-                    session = fallback_session;
-                }
-            }
+        let selection = self.selector.choose(manager);
+        let session_changed = self.session != selection.session;
+        self.session = selection.session;
+        if session_changed {
+            self.last_thumb_key.clear();
+            self.last_song_key.clear();
+            self.position_anchor = None;
+            self.last_timeline_updated = None;
+            self.pending_seek = None;
+            self.last_title.clear();
+            self.last_artist.clear();
+            self.last_album.clear();
+            self.last_duration_seconds = 0.0;
         }
-
-        self.session = session;
+        let mut snapshot = MediaSnapshot {
+            source_id: selection.source_id,
+            selected_source_id: selection.selected_id,
+            source_label: selection.label,
+            source_available: self.session.is_some(),
+            sources_update: selection.sources_update,
+            ..MediaSnapshot::default()
+        };
 
         let session = match &self.session {
             Some(s) => s,
@@ -136,7 +126,6 @@ impl MediaController {
                 self.last_playing = false;
                 self.last_ambient_color = DEFAULT_AMBIENT_COLOR;
 
-                let mut snapshot = MediaSnapshot::default();
                 if self.has_sent_thumbnail {
                     self.has_sent_thumbnail = false;
                     snapshot.thumbnail = ThumbnailUpdate::Cleared;
@@ -145,7 +134,6 @@ impl MediaController {
             }
         };
 
-        let mut snapshot = MediaSnapshot::default();
         if !self.last_title.is_empty() {
             snapshot.title = self.last_title.clone();
         }
@@ -378,6 +366,24 @@ impl MediaController {
         }
 
         Ok(snapshot)
+    }
+
+    /// Selects automatic mode (`0`) or a live GSMTC session ID.
+    pub fn select_source(&mut self, id: i32) -> bool {
+        let changed = self.selector.select(id);
+        if changed {
+            self.session = None;
+            self.last_thumb_key.clear();
+            self.last_song_key.clear();
+            self.position_anchor = None;
+            self.last_timeline_updated = None;
+            self.pending_seek = None;
+            self.last_title.clear();
+            self.last_artist.clear();
+            self.last_album.clear();
+            self.last_duration_seconds = 0.0;
+        }
+        changed
     }
 
     /// Toggles playback state without blocking on the WinRT operation.

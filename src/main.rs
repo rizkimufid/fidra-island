@@ -9,6 +9,7 @@ mod config;
 mod logging;
 mod lyrics;
 mod media;
+mod notifications;
 mod platform;
 mod prayer;
 

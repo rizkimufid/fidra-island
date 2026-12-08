@@ -40,6 +40,25 @@ jobs:
           Copy-Item CHANGELOG.md -Destination $ZipDir
           Compress-Archive -Path "$ZipDir\*" -DestinationPath "dist\fidra-island-portable-windows-x64.zip" -Force
 
+      - name: Build signed notification identity when configured
+        # The companion is optional until a trusted production certificate is configured.
+        shell: powershell
+        env:
+          FIDRA_SIGNING_PFX_BASE64: ${{ secrets.FIDRA_SIGNING_PFX_BASE64 }}
+          FIDRA_SIGNING_PFX_PASSWORD: ${{ secrets.FIDRA_SIGNING_PFX_PASSWORD }}
+        run: |
+          if ($env:FIDRA_SIGNING_PFX_BASE64) {
+            $PfxPath = Join-Path $env:RUNNER_TEMP 'fidra-signing.pfx'
+            [IO.File]::WriteAllBytes($PfxPath, [Convert]::FromBase64String($env:FIDRA_SIGNING_PFX_BASE64))
+            try {
+              $Password = ConvertTo-SecureString $env:FIDRA_SIGNING_PFX_PASSWORD -AsPlainText -Force
+              $Cert = Import-PfxCertificate -FilePath $PfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $Password
+              .\packaging\build-identity.ps1 -CertificateThumbprint $Cert.Thumbprint
+            } finally {
+              Remove-Item -LiteralPath $PfxPath -Force -ErrorAction SilentlyContinue
+            }
+          }
+
       - name: Compile Inno Setup installer
         shell: powershell
         run: |

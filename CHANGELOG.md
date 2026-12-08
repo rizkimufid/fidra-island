@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Blended media settings into the island surface and animated player and settings content as connected layers.
+- Enlarged media settings into a full-width island view, improved source row readability, and made volume fill and endpoints unambiguous.
+- Fixed the island collapsing when the media source panel opens.
+- Added a live GSMTC media source picker with Auto and manual session selection. The selected session stays explicit if it disappears.
+- Added master volume and mute controls for the default Windows output endpoint in the media source panel.
+- Added optional Windows notification pills and a session-only notification center. A tray toggle requests Windows permission; message previews remain off by default.
+- Added snapshot polling when Windows does not expose notification change events to an unpackaged app, so portable builds can receive supported Windows notifications after permission is granted.
+- Added an optional signed sparse identity package build path for event-driven listening in the Inno installer.
+
 ### Added
 - **Maximized-Window Auto-Tuck ("Ciutan Kecil") & Instant Hover-Expand (`src/platform/windows/workspace.rs`, `src/platform/contour.rs`, `ui/main.slint`, `ui/components/compact_layer.slint`, `ui/components/ear_flares.slint`):** Event-driven Win32 `SetWinEventHook` observer detects whether the frontmost visible application window on the primary monitor is maximized or fullscreen (with `DWMWA_CLOAKED` and shell chrome filtering, `0%` idle CPU). When maximized/fullscreen—unless `lyrics-enabled` (expanded lyrics toggle) or `prayer-alert` is active—the unexpanded island morphs via bidirectional organic spring physics (`340–350ms` width overshoot, `300–310ms` height/corner/ear-flare spring, smooth `22px` tucked wings, and `CompactLayer` crossfade + bezel-glide without status-pill flashes) into a `96 x 8px` top-edge meniscus (`140px` including wings) (`38 x 2px` tapered spring-animated accent bar) so browser tabs and title bars remain completely unobstructed and click-through. Hovering either the tucked sliver or compact poni expands immediately with `0ms` delay, stabilized by an unclipped `expand-hover-guard` and synchronized 3-wave content cascade (`35ms` / `75ms` / `110ms`).
 - **One-Shot Startup Geolocation & Manual Relocate (`src/prayer/location.rs`, `ui/components/prayer_card.slint`):** Resolves city, coordinates, and UTC offset once when Fidra Island launches (no continuous realtime polling) via a non-blocking multi-provider IP geolocation chain (`ipwho.is` → `ip-api.com` → `geojs.io`), persists the result in `config.json` for instant offline use, and adds a **Relocate** micro-pill button (`assets/icons/locate-fixed.svg`) on the Prayer Card header to refresh location on demand. Also locks all 6 prayer cards to strictly equal symmetrical widths (`min-width: 0px; preferred-width: 0px; horizontal-stretch: 1`).

@@ -17,7 +17,7 @@ use crate::{
     media::{MediaSnapshot, ThumbnailUpdate},
     platform,
     prayer::{self, GeoLocation},
-    MainWindow, PrayerRow,
+    MainWindow, MediaSourceRow, PrayerRow,
 };
 
 #[derive(Default)]
@@ -31,6 +31,30 @@ pub(crate) struct SystemStatusCache {
 }
 
 pub(crate) fn apply_snapshot(window: &MainWindow, snapshot: MediaSnapshot) {
+    if let Some((level, muted)) = snapshot.volume {
+        if (window.get_volume_level() - level).abs() > 0.005 {
+            window.set_volume_level(level);
+        }
+        if window.get_volume_muted() != muted {
+            window.set_volume_muted(muted);
+        }
+    }
+    window.set_selected_source_id(snapshot.selected_source_id);
+    window.set_media_source_label(snapshot.source_label.clone().into());
+    window.set_media_source_available(snapshot.source_available);
+    if let Some(sources) = &snapshot.sources_update {
+        let rows: Vec<MediaSourceRow> = sources
+            .iter()
+            .map(|source| MediaSourceRow {
+                id: source.id,
+                app: source.app.clone().into(),
+                title: source.title.clone().into(),
+                is_playing: source.is_playing,
+                is_selected: source.is_selected,
+            })
+            .collect();
+        window.set_media_sources(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
     let duration = snapshot.duration_seconds.max(0.0);
     let elapsed = if duration > 0.0 {
         snapshot.elapsed_seconds.clamp(0.0, duration)

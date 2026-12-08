@@ -2,9 +2,11 @@
 
 import { IconButton, PlayPauseButton } from "controls.slint";
 
-export component PlayerColumn inherits VerticalLayout {
+export component PlayerColumn inherits Rectangle {
     in property <bool> is-expanded: false;
     in property <bool> is-playing: false;
+    in property <string> media-source-label: "Auto";
+    in property <bool> media-source-available: false;
     in property <string> track-title: "";
     in property <string> artist-name: "";
     in property <string> album-name: "";
@@ -19,22 +21,27 @@ export component PlayerColumn inherits VerticalLayout {
     callback skip-next();
     callback skip-previous();
     callback seek(float);
+    callback volume-panel-open(bool);
 
     out property <bool> has-hover:
-        seek-touch.has-hover
+        source-touch.has-hover
+        || seek-touch.has-hover
         || prev-btn.has-hover
         || play-btn.has-hover
         || next-btn.has-hover;
 
     width: 240px;
     height: 100%;
-    spacing: 8px;
-    alignment: center;
+    background: transparent;
+
+    VerticalLayout {
+        width: 100%; height: 100%;
+        spacing: 6px; alignment: center;
 
     // Wave 1: Album Art + Track Title & Artist
     Rectangle {
         width: 100%;
-        height: 48px;
+        height: 56px;
 
         HorizontalLayout {
             x: 0;
@@ -81,7 +88,7 @@ export component PlayerColumn inherits VerticalLayout {
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 3px;
+                spacing: 2px;
                 alignment: center;
 
                 Text {
@@ -98,6 +105,22 @@ export component PlayerColumn inherits VerticalLayout {
                     font-size: 11.5px;
                     font-weight: 500;
                     overflow: elide;
+                }
+                Rectangle {
+                    width: 100%; height: 20px;
+                    border-radius: 5px;
+                    background: source-touch.has-hover ? #253648 : #192735;
+                    Text {
+                        x: 6px; width: parent.width - 12px; height: 100%;
+                        text: "Sumber audio  ·  " + root.media-source-label;
+                        color: root.media-source-available ? #7DD3FC : #FBBF24;
+                        font-size: 10px; font-weight: 700; overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    source-touch := TouchArea {
+                        width: 100%; height: 100%; mouse-cursor: pointer;
+                        clicked => { root.volume-panel-open(true); }
+                    }
                 }
             }
         }
@@ -216,5 +239,6 @@ export component PlayerColumn inherits VerticalLayout {
                 clicked => { root.skip-next(); }
             }
         }
+    }
     }
 }

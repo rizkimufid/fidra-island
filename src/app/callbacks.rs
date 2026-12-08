@@ -54,6 +54,26 @@ pub(crate) fn wire_ui_callbacks(
         let _ = tx_prev.send(MediaCommand::Previous);
     });
 
+    let tx_source = cmd_tx.clone();
+    window.on_select_media_source(move |id| {
+        let _ = tx_source.send(MediaCommand::SelectSource(id));
+    });
+
+    let tx_volume = cmd_tx.clone();
+    window.on_set_volume(move |value| {
+        let _ = tx_volume.send(MediaCommand::SetVolume(value));
+    });
+    let tx_mute = cmd_tx.clone();
+    window.on_toggle_mute(move || {
+        let _ = tx_mute.send(MediaCommand::ToggleMute);
+    });
+    let tx_volume_panel = cmd_tx.clone();
+    window.on_volume_panel_open(move |open| {
+        platform::set_media_settings_open(open);
+        let _ = tx_volume_panel.send(MediaCommand::SetVolumePanelOpen(open));
+    });
+    window.on_island_width_changed(platform::set_current_island_width);
+
     let tx_seek = cmd_tx.clone();
     window.on_seek(move |fraction| {
         let _ = tx_seek.send(MediaCommand::SeekFraction(fraction));

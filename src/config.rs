@@ -16,6 +16,10 @@ pub struct AppConfig {
     pub lyrics_enabled: bool,
     /// Preferred provider for timestamped lyrics.
     pub lyrics_source: LyricsSource,
+    /// Whether Windows app notifications appear in the island.
+    pub notifications_enabled: bool,
+    /// Whether notification message text is shown in the island.
+    pub notification_preview: bool,
     /// Whether the island stays expanded when the pointer leaves.
     pub is_pinned: bool,
     /// Whether Fidra Island launches automatically at Windows sign-in.
@@ -39,6 +43,8 @@ impl Default for AppConfig {
         Self {
             lyrics_enabled: false,
             lyrics_source: LyricsSource::Lrclib,
+            notifications_enabled: false,
+            notification_preview: false,
             is_pinned: false,
             launch_at_startup: false,
             romanize_enabled: true,
@@ -102,6 +108,8 @@ mod tests {
         let original = AppConfig {
             lyrics_enabled: true,
             lyrics_source: LyricsSource::NetEase,
+            notifications_enabled: true,
+            notification_preview: false,
             is_pinned: true,
             launch_at_startup: false,
             romanize_enabled: true,

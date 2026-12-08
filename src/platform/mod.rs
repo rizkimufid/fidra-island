@@ -13,6 +13,8 @@ pub const WINDOW_WIDTH: i32 = 680;
 pub const COMPACT_WIDTH: i32 = 290;
 /// Logical hovered compact island width.
 pub const COMPACT_HOVER_WIDTH: i32 = 310;
+/// Logical width of the transient notification pill.
+pub const NOTIFICATION_WIDTH: i32 = 340;
 /// Minimum logical compact island width when displaying a synced lyric line.
 pub const COMPACT_LYRIC_MIN_WIDTH: f32 = 280.0;
 /// Maximum logical compact island width when displaying a synced lyric line.
@@ -50,6 +52,10 @@ pub enum TrayAction {
     ToggleVisibility,
     /// Toggle live synced lyrics on or off.
     ToggleLyrics,
+    /// Enable or disable mirrored Windows notifications.
+    ToggleNotifications,
+    /// Show or hide notification message previews.
+    ToggleNotificationPreview,
     /// Toggle Windows sign-in auto-start registration.
     ToggleStartup,
     /// Open the rotating logs directory in the OS file explorer.
@@ -73,16 +79,36 @@ static IS_EXPANDED: AtomicBool = AtomicBool::new(false);
 static IS_HOVERED: AtomicBool = AtomicBool::new(false);
 static SHOW_LYRICS: AtomicBool = AtomicBool::new(false);
 static LYRICS_ENABLED: AtomicBool = AtomicBool::new(false);
+static NOTIFICATIONS_ENABLED: AtomicBool = AtomicBool::new(false);
+static NOTIFICATION_PREVIEW: AtomicBool = AtomicBool::new(false);
+static NOTIFICATION_ACTIVE: AtomicBool = AtomicBool::new(false);
 static IS_WINDOW_MAXIMIZED: AtomicBool = AtomicBool::new(false);
 static PRAYER_ALERT: AtomicBool = AtomicBool::new(false);
 static IS_HIDDEN: AtomicBool = AtomicBool::new(false);
 static LAUNCH_AT_STARTUP: AtomicBool = AtomicBool::new(false);
 static CURRENT_LYRIC_WIDTH: AtomicI32 = AtomicI32::new(COMPACT_WIDTH);
 static EXPANDED_PAGE: AtomicI32 = AtomicI32::new(0);
+static MEDIA_SETTINGS_OPEN: AtomicBool = AtomicBool::new(false);
+static CURRENT_ISLAND_WIDTH: AtomicI32 = AtomicI32::new(0);
 
 /// Updates whether the island is currently expanded (used by hit-testing).
 pub fn set_expanded(v: bool) {
     if IS_EXPANDED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
+}
+
+/// Synchronizes the full-width media settings view with Win32 hit-testing.
+pub fn set_media_settings_open(v: bool) {
+    if MEDIA_SETTINGS_OPEN.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
+}
+
+/// Tracks the inner island's animated width for click-through hit-testing.
+pub fn set_current_island_width(width: i32) {
+    let width = width.clamp(1, WINDOW_WIDTH - EAR_FLARE_WIDTH * 2);
+    if CURRENT_ISLAND_WIDTH.swap(width, Ordering::Relaxed) != width {
         notify_hit_test_changed();
     }
 }
@@ -104,6 +130,23 @@ pub fn set_show_lyrics(v: bool) {
 /// Updates whether synced lyrics are enabled (used by hit-testing & tray menu checkmarks).
 pub fn set_lyrics_enabled(v: bool) {
     if LYRICS_ENABLED.swap(v, Ordering::Relaxed) != v {
+        notify_hit_test_changed();
+    }
+}
+
+/// Updates the tray's notification enabled checkmark.
+pub fn set_notifications_enabled(v: bool) {
+    NOTIFICATIONS_ENABLED.store(v, Ordering::Relaxed);
+}
+
+/// Updates the tray's message preview checkmark.
+pub fn set_notification_preview(v: bool) {
+    NOTIFICATION_PREVIEW.store(v, Ordering::Relaxed);
+}
+
+/// Updates transient notification geometry used by Win32 hit-testing.
+pub fn set_notification_active(v: bool) {
+    if NOTIFICATION_ACTIVE.swap(v, Ordering::Relaxed) != v {
         notify_hit_test_changed();
     }
 }
@@ -139,7 +182,7 @@ pub fn set_current_lyric_width(w: i32) {
     }
 }
 
-/// Updates the active expanded page (`0` = music/lyrics, `1` = prayer times).
+/// Updates the active expanded page (`0` = media, `1` = prayer, `2` = notifications).
 pub fn set_expanded_page(page: i32) {
     if EXPANDED_PAGE.swap(page, Ordering::Relaxed) != page {
         notify_hit_test_changed();
@@ -155,16 +198,21 @@ pub fn current_hit_test_state() -> HitTestState {
         lyrics_enabled: LYRICS_ENABLED.load(Ordering::Relaxed),
         is_window_maximized: IS_WINDOW_MAXIMIZED.load(Ordering::Relaxed),
         prayer_alert: PRAYER_ALERT.load(Ordering::Relaxed),
+        notification_active: NOTIFICATION_ACTIVE.load(Ordering::Relaxed),
         current_lyric_width: CURRENT_LYRIC_WIDTH.load(Ordering::Relaxed),
         expanded_page: EXPANDED_PAGE.load(Ordering::Relaxed),
+        media_settings_open: MEDIA_SETTINGS_OPEN.load(Ordering::Relaxed),
+        current_island_width: CURRENT_ISLAND_WIDTH.load(Ordering::Relaxed),
     }
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn tray_menu_flags() -> (bool, bool, bool) {
+pub(crate) fn tray_menu_flags() -> (bool, bool, bool, bool, bool) {
     (
         IS_HIDDEN.load(Ordering::Relaxed),
         LYRICS_ENABLED.load(Ordering::Relaxed),
+        NOTIFICATIONS_ENABLED.load(Ordering::Relaxed),
+        NOTIFICATION_PREVIEW.load(Ordering::Relaxed),
         LAUNCH_AT_STARTUP.load(Ordering::Relaxed),
     )
 }

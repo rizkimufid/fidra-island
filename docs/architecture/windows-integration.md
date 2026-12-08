@@ -68,6 +68,9 @@ All Rust logic inside `unsafe extern "system" fn window_proc` MUST stay wrapped 
 ## 3. Windows GSMTC Media Control
 
 - Uses `windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager` exclusively on the background media worker thread.
+- Enumerates GSMTC sessions every two seconds for an Auto/manual source picker. Manual selection uses a process-local session ID and remains selected if the session disappears; the picker then shows it as unavailable.
+- Reads the default multimedia render endpoint through `IMMDeviceEnumerator` and `IAudioEndpointVolume` on the same COM MTA media worker. Master volume is sampled at most once per second while the panel is open; slider and mute commands are dispatched through `MediaCommand`. Output device switching is deferred because Windows does not provide a documented public endpoint-selection API.
+- Opening media settings widens the animated inner island to `610px` even when lyrics are disabled. `MEDIA_SETTINGS_OPEN` mirrors the Slint view state into the DPI-aware Win32 hit-test contour, and `CURRENT_ISLAND_WIDTH` follows animated frames so the newly exposed area only becomes clickable when the visible island reaches it. Closing restores the prior width and click-through area.
 - **Why off the main thread?** Calling WinRT `.get()` synchronously on Slint's UI thread deadlocks with the Windows COM message pump.
 - **Timeline Extrapolation:** Many media players (Chrome, Spotify, Electron apps) update `TimelineProperties.Position` infrequently. Fidra Island compensates by reading `LastUpdatedTime` (`100ns` Windows FileTime ticks), adding elapsed wall-clock age while playing, and maintaining a monotonic `Instant` anchor that ignores stale re-reads.
 
@@ -85,7 +88,7 @@ All Rust logic inside `unsafe extern "system" fn window_proc` MUST stay wrapped 
 
 - **Native Notification Area Icon (`Shell_NotifyIconW`):**
   - Registered in `setup_window_and_tray()` with `WM_TRAYICON = WM_APP + 1` and removed cleanly via `remove_tray_icon()` (`NIM_DELETE`) on shutdown.
-  - Right-click opens a native Win32 popup menu (*Show/Hide*, *Synced Lyrics*, *Launch at Startup*, *Open Logs Folder*, *Quit*); double-click toggles overlay visibility.
+  - Right-click opens a native Win32 popup menu with notification enablement and message preview switches; double-click toggles overlay visibility.
   - Tray actions are dispatched to a zero-CPU blocking channel thread (`tray_rx.recv()`) which forwards UI updates via `upgrade_in_event_loop` or triggers `slint::quit_event_loop()`.
 - **Windows Sign-In Auto-Start (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`):**
   - `set_launch_at_startup(bool)` writes or deletes the `FidraIsland` `REG_SZ` value pointing to the current executable.
@@ -93,6 +96,15 @@ All Rust logic inside `unsafe extern "system" fn window_proc` MUST stay wrapped 
   - `window_proc` listens for `WM_DISPLAYCHANGE` and `WM_DPICHANGED` (wrapped in `catch_unwind`) and automatically re-centers the overlay at `y = 0` via `SetWindowPos`.
 - **Explicit COM Initialization (`ComGuard`):**
   - The media worker thread initializes COM MTA (`CoInitializeEx(COINIT_MULTITHREADED)`) via an RAII `ComGuard` that calls `CoUninitialize()` on drop.
+
+## Windows Notification Listener
+
+- `RequestAccessAsync` is initiated on the Slint thread only when access is unspecified. The dedicated MTA worker waits for access and first tries `NotificationChanged`.
+- If event subscription is unavailable to an unpackaged app, the worker reads toast snapshots every 1.5 seconds while enabled. The first read establishes a baseline; later reads enqueue only newly seen IDs. Polling stops immediately when the feature is disabled.
+- The optional signed sparse identity package declares `uap3:userNotificationListener`; Windows 10 build 19041 or later and a trusted publisher certificate are required for package registration, but the portable snapshot path can work without it.
+- A denied request disables the persisted toggle. The message preview toggle defaults off; the worker does not read notification text in that state.
+- The temporary `340 x 38px` pill overrides maximized-window tucking. `NOTIFICATION_WIDTH`, `notification-active`, and the Win32 contour stay synchronized so the transparent root remains click-through.
+- The expanded notification page uses the same `610 x 184px` footprint and hit-test contour as the prayer page. History is bounded to 30 items in RAM and cleared on disable or preview shutdown.
 
 ---
 

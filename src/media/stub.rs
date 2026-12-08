@@ -24,4 +24,8 @@ impl MediaController {
     pub fn seek_fraction(&mut self, _fraction: f32) {}
     /// No-op on non-Windows targets.
     pub fn seek_seconds(&mut self, _seconds: f64) {}
+    /// No-op on non-Windows targets.
+    pub fn select_source(&mut self, _id: i32) -> bool {
+        false
+    }
 }

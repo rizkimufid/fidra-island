@@ -16,3 +16,5 @@ This directory captures significant architectural decisions made for **Fidra Isl
 | [0007](0007-scalable-architecture-and-adaptive-ambience.md) | Scalable Multi-Widget Architecture, <500-Line Code Limit, and Adaptive Ambience | Accepted |
 | [0008](0008-cross-process-layered-click-through.md) | Cross-Process Layered Click-Through & Deferred `HWND` Initialization | Accepted |
 | [0009](0009-selectable-lyrics-providers.md) | Make Synced Lyrics Provider Selectable | Accepted |
+| [0010](0010-windows-notification-listener.md) | Windows Notification Listener with Unpackaged Fallback | Accepted |
+| [0011](0011-media-source-and-volume.md) | Select GSMTC Sessions and Control Default Output Volume | Accepted |

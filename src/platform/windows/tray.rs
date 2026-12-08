@@ -26,6 +26,8 @@ const IDM_TOGGLE_LYRICS: usize = 1002;
 const IDM_TOGGLE_STARTUP: usize = 1003;
 const IDM_OPEN_LOGS: usize = 1004;
 const IDM_QUIT: usize = 1005;
+const IDM_TOGGLE_NOTIFICATIONS: usize = 1006;
+const IDM_TOGGLE_PREVIEW: usize = 1007;
 
 static TRAY_SENDER: OnceLock<Mutex<mpsc::Sender<TrayAction>>> = OnceLock::new();
 
@@ -73,7 +75,8 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
         return;
     }
 
-    let (is_hidden, lyrics_enabled, launch_at_startup) = tray_menu_flags();
+    let (is_hidden, lyrics_enabled, notifications_enabled, notification_preview, launch_at_startup) =
+        tray_menu_flags();
 
     let vis_label = to_wide(if is_hidden {
         "Show Fidra Island"
@@ -82,6 +85,8 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
     });
     let lyrics_label = to_wide("Synced Lyrics");
     let startup_label = to_wide("Launch at Startup");
+    let notifications_label = to_wide("Windows Notifications");
+    let preview_label = to_wide("Show Notification Text");
     let logs_label = to_wide("Open Logs Folder");
     let quit_label = to_wide("Quit Fidra Island");
 
@@ -109,6 +114,29 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
         startup_label.as_ptr(),
     );
     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+    AppendMenuW(
+        menu,
+        MF_STRING
+            | if notifications_enabled {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        IDM_TOGGLE_NOTIFICATIONS,
+        notifications_label.as_ptr(),
+    );
+    AppendMenuW(
+        menu,
+        MF_STRING
+            | if notification_preview {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        IDM_TOGGLE_PREVIEW,
+        preview_label.as_ptr(),
+    );
+    AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
     AppendMenuW(menu, MF_STRING, IDM_OPEN_LOGS, logs_label.as_ptr());
     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
     AppendMenuW(menu, MF_STRING, IDM_QUIT, quit_label.as_ptr());
@@ -133,6 +161,8 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
         IDM_TOGGLE_VISIBILITY => Some(TrayAction::ToggleVisibility),
         IDM_TOGGLE_LYRICS => Some(TrayAction::ToggleLyrics),
         IDM_TOGGLE_STARTUP => Some(TrayAction::ToggleStartup),
+        IDM_TOGGLE_NOTIFICATIONS => Some(TrayAction::ToggleNotifications),
+        IDM_TOGGLE_PREVIEW => Some(TrayAction::ToggleNotificationPreview),
         IDM_OPEN_LOGS => Some(TrayAction::OpenLogs),
         IDM_QUIT => Some(TrayAction::Quit),
         _ => None,

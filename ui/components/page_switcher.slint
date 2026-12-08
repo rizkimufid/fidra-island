@@ -4,12 +4,12 @@
 
 export component PageSwitcher inherits Rectangle {
     in property <int> active-page: 0;
-    out property <bool> has-hover: hover-area.has-hover || touch-m.has-hover || touch-p.has-hover;
+    out property <bool> has-hover: hover-area.has-hover || touch-m.has-hover || touch-p.has-hover || touch-n.has-hover;
     callback set-page(int);
 
     private property <bool> is-hovered: self.has-hover;
 
-    width: self.is-hovered ? 68px : 36px;
+    width: self.is-hovered ? 100px : 50px;
     height: self.is-hovered ? 22px : 14px;
     border-radius: self.height / 2;
     background: self.is-hovered ? #141722EE : transparent;
@@ -28,9 +28,9 @@ export component PageSwitcher inherits Rectangle {
         height: 100%;
         scroll-event(event) => {
             if event.delta-y < 0px || event.delta-x < 0px {
-                root.set-page(1);
+                root.set-page(Math.min(root.active-page + 1, 2));
             } else if event.delta-y > 0px || event.delta-x > 0px {
-                root.set-page(0);
+                root.set-page(Math.max(root.active-page - 1, 0));
             }
             accept
         }
@@ -78,6 +78,14 @@ export component PageSwitcher inherits Rectangle {
                     duration: 200ms;
                     easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
                 }
+            }
+            Rectangle {
+                width: root.active-page == 2 ? 12px : 4px;
+                height: 4px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 2px;
+                background: root.active-page == 2 ? #7DD3FC : #47556988;
+                animate width, background { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
             }
         }
     }
@@ -158,6 +166,27 @@ export component PageSwitcher inherits Rectangle {
                     clicked => {
                         root.set-page(1);
                     }
+                }
+            }
+
+            btn-n := Rectangle {
+                width: 28px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.active-page == 2 ? #38BDF828 : (touch-n.has-hover ? #FFFFFF14 : transparent);
+                border-width: root.active-page == 2 ? 1px : 0px;
+                border-color: #38BDF855;
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 11px;
+                    height: 11px;
+                    source: @image-url("../../assets/icons/bell.svg");
+                    colorize: root.active-page == 2 ? #7DD3FC : #94A3B8;
+                }
+                touch-n := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.set-page(2); }
                 }
             }
         }

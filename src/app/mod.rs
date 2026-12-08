@@ -2,6 +2,7 @@
 //! zero-CPU idle timers, and system tray action handling.
 
 mod callbacks;
+mod notification_actions;
 mod state;
 
 use std::{
@@ -29,6 +30,7 @@ use crate::{
     config, logging,
     lyrics::{self, LyricContext, LyricsSource},
     media::{MediaCommand, MediaController},
+    notifications,
     platform::{self, TrayAction, COMPACT_LYRIC_MAX_WIDTH, COMPACT_LYRIC_MIN_WIDTH},
     LyricRow, MainWindow,
 };
@@ -59,6 +61,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     window.set_prayer_enabled(initial_cfg.prayer_enabled);
     apply_prayer_location_labels(&window, &initial_cfg);
     platform::set_lyrics_enabled(initial_cfg.lyrics_enabled);
+    platform::set_notifications_enabled(initial_cfg.notifications_enabled);
+    platform::set_notification_preview(initial_cfg.notification_preview);
     platform::set_startup_state(initial_cfg.launch_at_startup);
 
     // Shared lyric context for instant interactive seek-to-lyric callbacks.
@@ -168,6 +172,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     thread::spawn(move || {
         let _com_guard = platform::ComGuard::init_mta();
         let mut controller = MediaController::new();
+        let mut volume = crate::media::volume::VolumeController::new();
+        let mut volume_panel_open = false;
         let mut is_playing = false;
         let mut lyrics_enabled = initial_cfg.lyrics_enabled;
         let mut lyrics_source = initial_cfg.lyrics_source;
@@ -199,12 +205,28 @@ pub fn run() -> Result<(), slint::PlatformError> {
                             lyrics_dirty = true;
                         }
                     }
+                    MediaCommand::SelectSource(id) => {
+                        if controller.select_source(id) {
+                            last_song_key.clear();
+                            cached_lyrics = None;
+                            lyrics_dirty = true;
+                        }
+                    }
+                    MediaCommand::SetVolume(value) => volume.set_volume(value),
+                    MediaCommand::ToggleMute => volume.toggle_mute(),
+                    MediaCommand::SetVolumePanelOpen(open) => volume_panel_open = open,
                 }
             }
 
-            if let Ok(snapshot) = controller.poll() {
+            if let Ok(mut snapshot) = controller.poll() {
+                if volume_panel_open {
+                    snapshot.volume = volume.poll();
+                }
                 is_playing = snapshot.is_playing;
-                let current_song_key = format!("{} - {}", snapshot.title, snapshot.artist);
+                let current_song_key = format!(
+                    "{}:{} - {}",
+                    snapshot.source_id, snapshot.title, snapshot.artist
+                );
 
                 let mut current_lyric_text = String::new();
                 let mut lyric_index: i32 = 0;
@@ -317,6 +339,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     // Zero-CPU blocking tray action dispatcher thread.
     let (tray_tx, tray_rx) = mpsc::channel::<TrayAction>();
+    let notification_tx = notifications::start(
+        window.as_weak(),
+        Arc::clone(&shared_cfg),
+        Arc::clone(&shutdown),
+    );
+    let clear_notification_tx = notification_tx.clone();
+    window.on_clear_notifications(move || {
+        let _ = clear_notification_tx.send(notifications::Command::ClearHistory);
+    });
+    let tray_notification_tx = notification_tx.clone();
     let tray_window = window.as_weak();
     let tray_cmd_tx = cmd_tx.clone();
     let tray_cfg = Arc::clone(&shared_cfg);
@@ -340,6 +372,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         let _ = tx.send(MediaCommand::SetLyricsEnabled(enabled));
                         persist_config(&cfg_ref, |c| c.lyrics_enabled = enabled);
                     });
+                }
+                TrayAction::ToggleNotifications => {
+                    notification_actions::toggle_notifications(
+                        tray_window.clone(),
+                        Arc::clone(&tray_cfg),
+                        tray_notification_tx.clone(),
+                    );
+                }
+                TrayAction::ToggleNotificationPreview => {
+                    notification_actions::toggle_preview(&tray_cfg, &tray_notification_tx);
                 }
                 TrayAction::ToggleStartup => {
                     let next_enabled = tray_cfg
@@ -409,6 +451,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
 
     window.show()?;
+    if shared_cfg
+        .lock()
+        .map(|c| c.notifications_enabled)
+        .unwrap_or(false)
+        && !notifications::request_access(&notification_tx)
+    {
+        persist_config(&shared_cfg, |c| c.notifications_enabled = false);
+        platform::set_notifications_enabled(false);
+    }
 
     // Defer HWND subclassing, DPI centering, workspace hooks, and tray registration until
     // Slint's winit backend has materialized the real MainWindow HWND inside the event loop.
@@ -435,6 +486,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     let result = slint::run_event_loop();
     shutdown.store(true, Ordering::Relaxed);
+    let _ = notification_tx.send(notifications::Command::Disable);
     platform::remove_tray_icon();
     logging::info("app", "Fidra Island exited cleanly");
     result

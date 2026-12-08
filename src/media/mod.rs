@@ -7,6 +7,11 @@ pub mod color;
 mod gsmtc;
 #[cfg(not(target_os = "windows"))]
 mod stub;
+#[cfg(target_os = "windows")]
+pub mod volume;
+#[cfg(not(target_os = "windows"))]
+#[path = "volume_stub.rs"]
+pub mod volume;
 
 #[allow(unused_imports)]
 pub use color::{extract_dominant_color, DEFAULT_AMBIENT_COLOR};
@@ -46,6 +51,33 @@ pub struct MediaSnapshot {
     pub thumbnail: ThumbnailUpdate,
     /// Dominant vibrant ambient RGB color extracted from artwork.
     pub ambient_color: (u8, u8, u8),
+    /// Identity of the active session during this process.
+    pub source_id: i32,
+    /// User selection (`0` means automatic mode).
+    pub selected_source_id: i32,
+    /// Label shown by the media source picker.
+    pub source_label: String,
+    /// Whether the selected source currently has a live session.
+    pub source_available: bool,
+    /// Session list delta, emitted only when it changes.
+    pub sources_update: Option<Vec<MediaSource>>,
+    /// Default Windows output volume, or `None` when unavailable.
+    pub volume: Option<(f32, bool)>,
+}
+
+/// One live GSMTC session exposed in the source picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaSource {
+    /// Process-local stable ID while the WinRT session remains live.
+    pub id: i32,
+    /// Display label derived from the session's application identity.
+    pub app: String,
+    /// Current track title, if supplied by the media app.
+    pub title: String,
+    /// Whether this session is playing.
+    pub is_playing: bool,
+    /// Whether the user selected this session.
+    pub is_selected: bool,
 }
 
 impl Default for MediaSnapshot {
@@ -59,6 +91,12 @@ impl Default for MediaSnapshot {
             is_playing: false,
             thumbnail: ThumbnailUpdate::Unchanged,
             ambient_color: DEFAULT_AMBIENT_COLOR,
+            source_id: 0,
+            selected_source_id: 0,
+            source_label: "Auto".into(),
+            source_available: false,
+            sources_update: None,
+            volume: None,
         }
     }
 }
@@ -80,4 +118,12 @@ pub enum MediaCommand {
     SetLyricsEnabled(bool),
     /// Switch the active synced-lyrics provider and reload the current track.
     SetLyricsSource(LyricsSource),
+    /// Choose automatic selection (`0`) or a live process-local session ID.
+    SelectSource(i32),
+    /// Set default output master volume to a normalized value.
+    SetVolume(f32),
+    /// Toggle mute on the default output endpoint.
+    ToggleMute,
+    /// Enable Core Audio polling only while its panel is visible.
+    SetVolumePanelOpen(bool),
 }

@@ -11,6 +11,7 @@ Fidra Island sits flush against the top edge of your primary display, providing 
 - **Seamless Top-Edge Morphing UI**: Fixed `680x220` logical transparent viewport with asymmetric spring curves, tangential ear flares, and DPI-aware `WM_NCHITTEST` desktop click-through.
 - **Zero-CPU Idle Architecture**: Equalizer timer stops completely when playback pauses, system status updates are deduplicated, and album artwork is decoded only on track change.
 - **Native System Telemetry**: Compact mode displays local time (`HH:mm`) and a circular battery ring with charging state via Win32 APIs.
+- **Windows Notifications**: Optional four-second alert pill for supported Windows apps, with message previews off by default and a session-only notification center. An unpackaged build checks new notifications every 1.5 seconds while enabled if Windows does not provide change events.
 
 ## Quick Start
 

@@ -1,0 +1,71 @@
+import { NotificationRow } from "types.slint";
+import { ListView } from "std-widgets.slint";
+
+export component NotificationCenter inherits Rectangle {
+    in property <[NotificationRow]> rows;
+    in property <int> count: 0;
+    callback clear();
+    background: transparent;
+
+    Text {
+        x: 4px;
+        y: 0px;
+        text: root.count == 0 ? "Belum ada notifikasi" : root.count + " notifikasi sesi ini";
+        color: #CBD5E1;
+        font-size: 11px;
+        font-weight: 700;
+    }
+    clear-button := Rectangle {
+        x: parent.width - 98px;
+        y: 0px;
+        width: 94px;
+        height: 22px;
+        border-radius: 11px;
+        background: clear-touch.has-hover ? #253044 : #17202E;
+        visible: root.count > 0;
+        Text {
+            width: 100%; height: 100%;
+            text: "Hapus semua";
+            color: #C9D5E6;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        clear-touch := TouchArea {
+            width: 100%; height: 100%;
+            mouse-cursor: pointer;
+            clicked => { root.clear(); }
+        }
+    }
+    ListView {
+        x: 0px;
+        y: 27px;
+        width: parent.width;
+        height: parent.height - 27px;
+        for row[i] in root.rows: Rectangle {
+            width: parent.width;
+            height: 34px;
+            border-radius: 7px;
+            background: Math.mod(i, 2) == 0 ? #141B27 : transparent;
+            Text {
+                x: 10px; y: 4px;
+                width: 120px; height: 26px;
+                text: row.app;
+                color: #E7F0FF;
+                font-size: 11px;
+                font-weight: 700;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            Text {
+                x: 138px; y: 4px;
+                width: parent.width - 148px; height: 26px;
+                text: row.message;
+                color: #A9B8CA;
+                font-size: 11px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

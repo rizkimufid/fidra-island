@@ -38,6 +38,20 @@ iscc packaging\installer.iss
 ```
 Output installer: `dist\FidraIsland-Setup-x64.exe`.
 
+### Windows notification identity companion
+
+The optional signed identity companion enables event-driven notification listening. An unpackaged EXE can use the snapshot fallback after Windows grants access. Build the companion before compiling Inno if you have a trusted publisher certificate:
+
+```powershell
+cargo build --release
+.\packaging\build-identity.ps1 -CertificateThumbprint '<trusted signing certificate thumbprint>'
+iscc packaging\installer.iss
+```
+
+The certificate must be trusted by target machines, have a private key in `CurrentUser\My`, and use subject `CN=Fidra Island` to match the package manifest. The script embeds matching `msix` identity metadata into the release EXE, then uses Windows SDK `makeappx.exe` and `signtool.exe`; its `SdkBin` parameter can point to another SDK version. The installer includes `FidraIsland.Identity.msix` when present and registers it with `Add-AppxPackage -ExternalLocation` against the installed EXE directory. Uninstall removes the identity package. Target Windows version is 10 build 19041 or newer.
+
+The portable ZIP and installers built without a signed identity package can mirror supported Windows notifications by polling new toast IDs every 1.5 seconds while the feature is enabled, subject to Windows permission. The release workflow builds an identity-enabled installer when `FIDRA_SIGNING_PFX_BASE64` and `FIDRA_SIGNING_PFX_PASSWORD` repository secrets contain a trusted certificate with the required subject. Without those secrets, it builds the existing installer with the snapshot fallback.
+
 ### 3. Automated GitHub Release Workflow
 Tagging a commit with `v*` (e.g., `git tag v0.2.0 && git push origin v0.2.0`) automatically triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml), which:
 1. Compiles the optimized release binary on Windows.
@@ -49,6 +63,7 @@ Tagging a commit with `v*` (e.g., `git tag v0.2.0 && git push origin v0.2.0`) au
 ## Release Checklist
 
 1. Bump `version` in `Cargo.toml` following Semantic Versioning (`MAJOR.MINOR.PATCH`).
+   If shipping the identity companion, synchronize its four-part version in `packaging/identity/AppxManifest.xml` and `packaging/identity/fidra-island.manifest`.
 2. Move items from `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`.
 3. Verify `Cargo.lock` is updated and committed.
 4. Run the verification gate above on a clean Windows machine.

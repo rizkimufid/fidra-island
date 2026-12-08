@@ -1,0 +1,46 @@
+// Transient Windows notification summary. Message text is supplied only after preview opt-in.
+export component NotificationBanner inherits Rectangle {
+    in property <string> app-name: "";
+    in property <string> message: "";
+    background: #14161F;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: #2A3446;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        alignment: center;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            background: #172737;
+            Image {
+                x: 5px;
+                y: 5px;
+                width: 12px;
+                height: 12px;
+                source: @image-url("../../assets/icons/bell.svg");
+                colorize: #7DD3FC;
+            }
+        }
+        Text {
+            text: root.app-name;
+            color: #F8FAFC;
+            font-size: 11px;
+            font-weight: 700;
+            overflow: elide;
+            vertical-alignment: center;
+            max-width: 110px;
+        }
+        Text {
+            text: root.message;
+            color: #B8C4D6;
+            font-size: 11px;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}

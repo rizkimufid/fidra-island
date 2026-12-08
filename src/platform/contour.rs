@@ -3,8 +3,8 @@
 use super::{
     COMPACT_CORNER_RADIUS, COMPACT_HEIGHT, COMPACT_HOVER_WIDTH, COMPACT_LYRIC_MAX_WIDTH,
     COMPACT_LYRIC_MIN_WIDTH, COMPACT_WIDTH, EAR_FLARE_WIDTH, EXPANDED_CORNER_RADIUS,
-    EXPANDED_HEIGHT, EXPANDED_LYRICS_WIDTH, EXPANDED_WIDTH, TUCKED_CORNER_RADIUS,
-    TUCKED_EAR_FLARE_WIDTH, TUCKED_HEIGHT, TUCKED_WIDTH, WINDOW_WIDTH,
+    EXPANDED_HEIGHT, EXPANDED_LYRICS_WIDTH, EXPANDED_WIDTH, NOTIFICATION_WIDTH,
+    TUCKED_CORNER_RADIUS, TUCKED_EAR_FLARE_WIDTH, TUCKED_HEIGHT, TUCKED_WIDTH, WINDOW_WIDTH,
 };
 
 /// Snapshot of dynamic island layout state used for hit-testing.
@@ -22,16 +22,26 @@ pub struct HitTestState {
     pub is_window_maximized: bool,
     /// Whether an imminent prayer alert is active (keeps compact poni visible).
     pub prayer_alert: bool,
+    /// Whether a transient Windows notification pill is visible.
+    pub notification_active: bool,
     /// Dynamic compact lyric width in logical pixels.
     pub current_lyric_width: i32,
-    /// Active expanded carousel page (`0` = music/lyrics, `1` = prayer times).
+    /// Active expanded carousel page (`0` = media, `1` = prayer, `2` = notifications).
     pub expanded_page: i32,
+    /// Whether the wide media source and volume view is open.
+    pub media_settings_open: bool,
+    /// Animated inner island width, or `0` before Slint reports its first frame.
+    pub current_island_width: i32,
 }
 
 impl HitTestState {
     /// Returns `true` when the island should shrink into the top-edge micro-sliver.
     pub fn is_tucked(self) -> bool {
-        !self.is_expanded && self.is_window_maximized && !self.lyrics_enabled && !self.prayer_alert
+        !self.is_expanded
+            && self.is_window_maximized
+            && !self.lyrics_enabled
+            && !self.prayer_alert
+            && !self.notification_active
     }
 }
 
@@ -57,10 +67,15 @@ fn curve_x_at_y(y: f32, x: [f32; 4], ys: [f32; 4]) -> f32 {
 /// silhouette. The two side curves match the endpoints of `NotchShell` in Slint.
 pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTestState) -> bool {
     let (island_w, island_h, flare_w, radius) = if state.is_expanded {
-        let w = if state.expanded_page == 1 || state.lyrics_enabled {
+        let w = if state.expanded_page != 0 || state.lyrics_enabled || state.media_settings_open {
             EXPANDED_LYRICS_WIDTH
         } else {
             EXPANDED_WIDTH
+        };
+        let w = if state.current_island_width > 0 {
+            state.current_island_width
+        } else {
+            w
         };
         (w, EXPANDED_HEIGHT, EAR_FLARE_WIDTH, EXPANDED_CORNER_RADIUS)
     } else if state.is_tucked() {
@@ -71,7 +86,9 @@ pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTest
             TUCKED_CORNER_RADIUS,
         )
     } else {
-        let w = if state.show_lyrics {
+        let w = if state.notification_active {
+            NOTIFICATION_WIDTH
+        } else if state.show_lyrics {
             state.current_lyric_width.clamp(
                 COMPACT_LYRIC_MIN_WIDTH as i32,
                 COMPACT_LYRIC_MAX_WIDTH as i32,
@@ -145,8 +162,11 @@ mod tests {
             lyrics_enabled: false,
             is_window_maximized: false,
             prayer_alert: false,
+            notification_active: false,
             current_lyric_width: COMPACT_WIDTH,
             expanded_page: 0,
+            media_settings_open: false,
+            current_island_width: 0,
         }
     }
 
@@ -236,6 +256,19 @@ mod tests {
         assert!(!is_point_in_island_contour(10, 100, with_lyrics));
         assert!(!is_point_in_island_contour(340, 185, with_lyrics));
 
+        let media_settings = HitTestState {
+            is_expanded: true,
+            media_settings_open: true,
+            ..compact_state()
+        };
+        assert!(is_point_in_island_contour(60, 100, media_settings));
+        assert!(!is_point_in_island_contour(10, 100, media_settings));
+        let opening = HitTestState {
+            current_island_width: 320,
+            ..media_settings
+        };
+        assert!(!is_point_in_island_contour(60, 100, opening));
+
         let prayer_page = HitTestState {
             is_expanded: true,
             expanded_page: 1,
@@ -243,6 +276,13 @@ mod tests {
         };
         assert!(is_point_in_island_contour(60, 100, prayer_page));
         assert!(!is_point_in_island_contour(340, 185, prayer_page));
+        let notification_page = HitTestState {
+            is_expanded: true,
+            expanded_page: 2,
+            ..compact_state()
+        };
+        assert!(is_point_in_island_contour(60, 100, notification_page));
+        assert!(!is_point_in_island_contour(10, 100, notification_page));
     }
 
     #[test]
@@ -283,5 +323,19 @@ mod tests {
         assert!(!expanded_override.is_tucked());
         assert!(is_point_in_island_contour(340, 150, expanded_override));
         assert!(!is_point_in_island_contour(340, 185, expanded_override));
+    }
+
+    #[test]
+    fn notification_pill_uses_its_own_click_through_contour() {
+        let state = HitTestState {
+            notification_active: true,
+            is_window_maximized: true,
+            ..compact_state()
+        };
+        assert!(!state.is_tucked());
+        assert!(is_point_in_island_contour(340, 19, state));
+        assert!(!is_point_in_island_contour(160, 19, state));
+        assert!(!is_point_in_island_contour(520, 19, state));
+        assert!(!is_point_in_island_contour(340, 39, state));
     }
 }

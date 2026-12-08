@@ -15,3 +15,18 @@ export struct PrayerRow {
     is_next: bool,
 }
 
+/// One notification kept in memory for the current session.
+export struct NotificationRow {
+    app: string,
+    message: string,
+}
+
+/// Live media session in the source picker.
+export struct MediaSourceRow {
+    id: int,
+    app: string,
+    title: string,
+    is-playing: bool,
+    is-selected: bool,
+}
+

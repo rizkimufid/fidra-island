@@ -19,7 +19,6 @@ DefaultDirName={autopf}\FidraIsland
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=FidraIsland-Setup-x64
 Compression=lzma2/ultra64
@@ -41,6 +40,9 @@ Name: "autostart"; Description: "Launch Fidra Island on Windows sign-in"; GroupD
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
+#if FileExists("..\dist\FidraIsland.Identity.msix")
+Source: "..\dist\FidraIsland.Identity.msix"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -50,4 +52,12 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FidraIsland"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
+#if FileExists("..\dist\FidraIsland.Identity.msix")
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Add-AppxPackage -Path '{app}\FidraIsland.Identity.msix' -ExternalLocation '{app}'"""; Flags: runhidden waituntilterminated
+#endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+#if FileExists("..\dist\FidraIsland.Identity.msix")
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Get-AppxPackage -Name 'FidraIsland.Desktop' | Remove-AppxPackage"""; Flags: runhidden waituntilterminated
+#endif

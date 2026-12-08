@@ -1,0 +1,87 @@
+import { ListView } from "std-widgets.slint";
+import { MediaSourceRow } from "types.slint";
+
+export component SourcePicker inherits Rectangle {
+    in property <[MediaSourceRow]> sources;
+    in property <int> selected-id: 0;
+    in property <float> volume-level: 0.0;
+    in property <bool> volume-muted: false;
+    private property <length> list-width: self.width * 0.56;
+    callback select-source(int);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback close();
+
+    background: transparent;
+    TouchArea { width: 100%; height: 100%; }
+
+    Text {
+        x: 12px; y: 5px; width: root.list-width - 45px; height: 19px;
+        text: "PILIH PEMUTAR"; color: #CBD5E1; font-size: 11px;
+        font-weight: 700; vertical-alignment: center;
+    }
+    Rectangle {
+        x: root.list-width - 26px; y: 4px; width: 22px; height: 21px;
+        border-radius: 6px;
+        background: close-touch.has-hover ? #2B3443 : transparent;
+        Text { width: 100%; height: 100%; text: "×"; color: #CBD5E1; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+        close-touch := TouchArea { width: 100%; height: 100%; mouse-cursor: pointer; clicked => { root.close(); } }
+    }
+
+    Rectangle {
+        x: 8px; y: 27px; width: root.list-width - 13px; height: 29px;
+        border-radius: 7px;
+        background: root.selected-id == 0 ? #243A4C : (auto-touch.has-hover ? #202B38 : transparent);
+        Rectangle { x: 10px; y: 10px; width: 8px; height: 8px; border-radius: 4px; background: root.selected-id == 0 ? #7DD3FC : #64748B; }
+        Text { x: 26px; width: parent.width - 34px; height: 100%; text: "Auto · ikuti pemutar aktif"; color: #F1F5F9; font-size: 11px; font-weight: root.selected-id == 0 ? 700 : 400; vertical-alignment: center; }
+        auto-touch := TouchArea { width: 100%; height: 100%; mouse-cursor: pointer; clicked => { root.select-source(0); } }
+    }
+
+    ListView {
+        x: 8px; y: 59px; width: root.list-width - 13px; height: parent.height - 63px;
+        for item in root.sources: Rectangle {
+            width: parent.width; height: 33px;
+            border-radius: 7px;
+            background: item.is-selected ? #243A4C : (row-touch.has-hover ? #202B38 : transparent);
+            Rectangle { x: 10px; y: 13px; width: 7px; height: 7px; border-radius: 3.5px; background: item.is-playing ? #34D399 : #64748B; }
+            Text { x: 26px; y: 2px; width: parent.width - 36px; height: 16px; text: item.app; color: #F1F5F9; font-size: 11px; font-weight: 700; overflow: elide; }
+            Text { x: 26px; y: 17px; width: parent.width - 36px; height: 13px; text: item.title == "" ? "Tidak ada judul lagu" : item.title; color: #94A3B8; font-size: 9px; overflow: elide; }
+            row-touch := TouchArea { width: 100%; height: 100%; mouse-cursor: pointer; clicked => { root.select-source(item.id); } }
+        }
+    }
+
+    Rectangle { x: root.list-width + 7px; y: 15px; width: 1px; height: parent.height - 30px; background: #334155; }
+    Text {
+        x: root.list-width + 23px; y: 31px; width: parent.width - root.list-width - 70px; height: 18px;
+        text: "VOLUME SISTEM"; color: #CBD5E1; font-size: 10px; font-weight: 700;
+        vertical-alignment: center;
+    }
+    Text {
+        x: parent.width - 50px; y: 31px; width: 34px; height: 18px;
+        text: Math.round(root.volume-level * 100) + "%"; color: #F1F5F9;
+        font-size: 12px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center;
+    }
+    Rectangle {
+        x: root.list-width + 23px; y: 66px; width: parent.width - root.list-width - 39px; height: 7px;
+        border-radius: 3.5px; background: #334155;
+        Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width * Math.clamp(root.volume-level, 0.0, 1.0);
+            height: parent.height; border-radius: 3.5px;
+            background: root.volume-muted ? #64748B : #7DD3FC;
+        }
+        TouchArea {
+            x: 0px; y: -9px; width: parent.width; height: 25px; mouse-cursor: pointer;
+            clicked => { root.set-volume(Math.clamp(self.mouse-x / self.width, 0.0, 1.0)); }
+            moved => { if (self.pressed) { root.set-volume(Math.clamp(self.mouse-x / self.width, 0.0, 1.0)); } }
+        }
+    }
+    Text { x: root.list-width + 23px; y: 78px; width: 30px; height: 13px; text: "0%"; color: #64748B; font-size: 9px; }
+    Text { x: parent.width - 46px; y: 78px; width: 30px; height: 13px; text: "100%"; color: #64748B; font-size: 9px; horizontal-alignment: right; }
+    Rectangle {
+        x: root.list-width + 23px; y: 99px; width: parent.width - root.list-width - 39px; height: 24px;
+        border-radius: 6px; background: root.volume-muted ? #4B3A28 : (mute-touch.has-hover ? #263545 : #1D2A38);
+        Text { width: 100%; height: 100%; text: root.volume-muted ? "Nyalakan suara" : "Bisukan suara"; color: root.volume-muted ? #FBBF24 : #E2E8F0; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        mute-touch := TouchArea { width: 100%; height: 100%; mouse-cursor: pointer; clicked => { root.toggle-mute(); } }
+    }
+}

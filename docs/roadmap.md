@@ -38,3 +38,16 @@ This roadmap tracks the prioritized milestones to take **Fidra Island** from `v0
 - [x] **Prayer Times Widget (Jadwal Sholat):** Offline astronomical prayer calculation (Kemenag / MWL method), next-prayer pill countdown, and adhan temporary notification pulse.
 - [ ] **Hydration Widget (Reminder Minum):** Configurable interval timer (e.g. 45-60m), dynamic droplet alert banner pulse, and daily habit ring progress.
 - [ ] **Daily Task Checklist:** Lightweight local to-do checklist in expanded widget hub with persistent `%APPDATA%\FidraIsland\tasks.json`.
+
+## Feature depth inspired by NabyScape
+
+NabyScape demonstrates how a compact island can expose richer tools without filling its resting state. Fidra Island keeps media and lyrics as its core and adds features in this order:
+
+- [x] **Windows notification essentials:** Permission toggle, private-by-default pill, bounded in-memory history, clear action, and an unpackaged snapshot fallback.
+- [ ] **Notification controls:** Per-app mute, app identity and icon, click-through to the sender, duration choice, and a clear permission/status explanation.
+- [x] **Media session and volume essentials:** Auto/manual GSMTC source selection and default Windows output master volume/mute.
+- [ ] **Further media choices:** Documented output switching if Windows exposes a supported API, and a useful fallback when lyrics are unavailable.
+- [ ] **Small daily tools:** Focus timer, stopwatch, hydration reminder, and task list as separately enabled widgets.
+- [ ] **Personalization:** Configurable compact content, independent panel sizing, reduced motion, widget order, and monitor position.
+
+Keep each tool optional and demand-driven; richer features must not create a full-screen hit target or background work when disabled.
