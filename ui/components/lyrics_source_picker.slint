@@ -1,0 +1,86 @@
+import { UtilityButton } from "utility_button.slint";
+
+export global LyricsCatalog {
+    public pure function name(source: int) -> string {
+        return source == 0 ? "LRCLIB" : source == 1 ? "NetEase"
+            : source == 3 ? "LRC lokal" : "Otomatis";
+    }
+}
+
+export component LyricsSourcePicker inherits Rectangle {
+    in property <int> selected: 2;
+    in property <int> resolved: -1;
+    in property <bool> importing: false;
+    in property <string> import-message;
+    in property <string> track;
+    in property <bool> has-track;
+    callback select(int);
+    callback import-lrc();
+    callback close();
+
+    TouchArea { width: 100%; height: 100%; }
+
+    HorizontalLayout {
+        spacing: 20px;
+
+        VerticalLayout {
+            width: 208px;
+            spacing: 5px;
+            alignment: start;
+
+            for source in [2, 0, 1, 3]: UtilityButton {
+                text: LyricsCatalog.name(source);
+                selected: root.selected == source;
+                enabled: !root.importing;
+                clicked => { root.select(source); }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 5px;
+            alignment: start;
+
+            Text {
+                text: root.has-track ? root.track : "Belum ada lagu aktif";
+                color: #F8FAFC;
+                font-size: 13px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.resolved >= 0 ? "Lirik aktif · " + LyricsCatalog.name(root.resolved)
+                    : root.resolved == -2 ? "Mencari lirik…"
+                    : root.has-track ? "Lirik bercap waktu belum ditemukan"
+                    : root.selected == 2 ? "LRC lokal → LRCLIB → NetEase" : LyricsCatalog.name(root.selected);
+                color: #A5B2C6;
+                font-size: 11px;
+                overflow: elide;
+            }
+            Text {
+                height: 32px;
+                text: root.import-message != "" ? root.import-message : root.selected == 2
+                    ? "Otomatis mengecek LRC lokal, LRCLIB, lalu NetEase."
+                    : "Impor file .lrc bercap waktu untuk lagu ini.";
+                color: #A5B2C6;
+                font-size: 11px;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                height: 26px;
+                alignment: start;
+                spacing: 6px;
+                UtilityButton {
+                    text: root.importing ? "Memilih file…" : "Impor .lrc";
+                    enabled: root.has-track && !root.importing;
+                    selected: true;
+                    clicked => { root.import-lrc(); }
+                }
+                UtilityButton {
+                    text: "Kembali";
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

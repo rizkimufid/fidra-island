@@ -23,7 +23,7 @@ Fidra Island solves cross-process click-through cleanly with zero polling timers
    - `WM_NCHITTEST` also evaluates the exact contour (`HTCLIENT` / `HTTRANSPARENT`) as a secondary defense for same-thread queries, and `WM_MOUSEACTIVATE` returns `MA_NOACTIVATE` so interacting with the island never steals foreground focus.
 3. **Zero-CPU-Idle `WM_INPUT` (`RIDEV_INPUTSINK`):**
    - `RegisterRawInputDevices` registers `HID_USAGE_GENERIC_MOUSE` with `RIDEV_INPUTSINK` targeting the overlay `HWND`. Windows delivers `WM_INPUT` only when the physical mouse moves/clicks (0% idle CPU), allowing immediate re-entry detection when the cursor moves back over the island while `WS_EX_TRANSPARENT` is active.
-   - State changes (`set_expanded`, `set_hovered`, `set_show_lyrics`, `set_lyrics_enabled`, `set_current_lyric_width`, `set_expanded_page`) post `WM_SYNC_HITTEST` (`WM_APP + 2`) only when an atomic value actually changes.
+   - State changes and Slint's animated width and height updates post `WM_SYNC_HITTEST` (`WM_APP + 2`) only when the corresponding atomic value changes.
 
 ### Coordinate Space, DPI Scaling & Exact Contour Geometry
 
@@ -37,8 +37,9 @@ Win32 screen coordinates arrive in **physical pixels**, while Slint layout dimen
    logical_y = round(pt.y / scale)
    ```
 3. Compute the active island contour in logical pixels (`platform::is_point_in_island_contour`):
-   - Expanded + Lyrics or Prayer Page: `610 x 184` (`r = 26px`, `14px` ear flares)
+   - Expanded with lyrics or on a companion page: `610 x 184` (`r = 26px`, `14px` ear flares)
    - Expanded (Player only): `320 x 184` (`r = 26px`, `14px` ear flares)
+   - Expanded with the page switcher revealed: the same expanded width with the bottom edge animating from `184px` to `202px`. `CURRENT_ISLAND_HEIGHT` follows the Slint shell height so the capsule becomes clickable as the new area comes into view.
    - Compact + Lyrics: `clamp(CURRENT_LYRIC_WIDTH, 280, 420) x 38` (`r = 19px`, `14px` ear flares)
    - Compact (Hovered): `310 x 38` (`r = 19px`, `14px` ear flares)
    - Compact (Resting): `290 x 38` (`r = 19px`, `14px` ear flares)
@@ -80,6 +81,8 @@ All Rust logic inside `unsafe extern "system" fn window_proc` MUST stay wrapped 
 
 - **Clock:** `GetLocalTime` (`HH:mm`).
 - **Battery:** `GetSystemPowerStatus` (`BatteryLifePercent`, `ACLineStatus == 1`).
+- **Animation effects:** `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)` supplies the startup preference for carousel motion and the hover capsule.
+- Countdown completion plays the system default sound through `MessageBeep`. The LRC source panel opens `GetOpenFileNameW` on an on-demand worker and validates the selected file there.
 - Updates run on a 5-second timer and are deduplicated against `SystemStatusCache` so Slint only redraws when the minute or battery percentage changes.
 
 ---

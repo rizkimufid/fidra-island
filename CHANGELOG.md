@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added Waktu with focus and break presets, an adjustable countdown, and a separate stopwatch. Timing survives sleep and restart.
+- Added a lyrics source picker with automatic local LRC, LRCLIB, then NetEase fallback. Import a timed `.lrc` per track or pick a single source.
+- Hovering the page dots extends the bottom of the island to reveal a capsule with music, prayer, and notification icons. Clicking an icon slides the selection highlight and crossfades the content in the direction of navigation.
 - Blended media settings into the island surface and animated player and settings content as connected layers.
 - Enlarged media settings into a full-width island view, improved source row readability, and made volume fill and endpoints unambiguous.
 - Fixed the island collapsing when the media source panel opens.

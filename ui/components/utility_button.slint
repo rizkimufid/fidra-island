@@ -1,0 +1,38 @@
+export component UtilityButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> selected: false;
+    in property <color> accent: #7DD3FC;
+    callback clicked();
+
+    height: 26px;
+    min-width: label.preferred-width + 18px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: root.selected ? root.accent.with-alpha(0.45) : #252A36;
+    background: touch.pressed ? #2A3242
+        : (root.selected ? root.accent.with-alpha(0.13) : (touch.has-hover ? #202633 : #141722));
+    opacity: root.enabled ? 1.0 : 0.5;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    label := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.selected ? root.accent : #D9E1EE;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

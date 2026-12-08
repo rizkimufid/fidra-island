@@ -1,0 +1,22 @@
+export component CarouselPage inherits Rectangle {
+    in property <int> page-index;
+    in property <int> active-page;
+    in property <bool> motion-enabled: true;
+
+    private property <bool> selected: root.page-index == root.active-page;
+
+    x: !root.motion-enabled || root.selected ? 0px : (root.page-index < root.active-page ? -42px : 42px);
+    opacity: root.selected ? 1.0 : 0.0;
+    visible: self.opacity > 0.01;
+
+    animate x {
+        duration: root.motion-enabled ? 280ms : 0ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    animate opacity {
+        duration: root.motion-enabled ? (root.selected ? 220ms : 150ms) : 0ms;
+        easing: ease-in-out;
+    }
+
+    @children
+}

@@ -47,7 +47,8 @@ NabyScape demonstrates how a compact island can expose richer tools without fill
 - [ ] **Notification controls:** Per-app mute, app identity and icon, click-through to the sender, duration choice, and a clear permission/status explanation.
 - [x] **Media session and volume essentials:** Auto/manual GSMTC source selection and default Windows output master volume/mute.
 - [ ] **Further media choices:** Documented output switching if Windows exposes a supported API, and a useful fallback when lyrics are unavailable.
-- [ ] **Small daily tools:** Focus timer, stopwatch, hydration reminder, and task list as separately enabled widgets.
+- [x] **Time tools:** Focus and break presets, custom countdown, and an independent stopwatch in the Waktu page.
+- [ ] **Additional local tools:** Hydration reminder and task list.
 - [ ] **Personalization:** Configurable compact content, independent panel sizing, reduced motion, widget order, and monitor position.
 
 Keep each tool optional and demand-driven; richer features must not create a full-screen hit target or background work when disabled.

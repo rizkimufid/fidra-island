@@ -5,6 +5,8 @@
 //! - [`tray`]: System Tray notification icon and Win32 context popup menu.
 //! - [`workspace`]: Event-driven Win32 hook tracking maximized/fullscreen foreground windows.
 
+mod file_picker;
+pub use file_picker::pick_lrc_file;
 pub mod hit_test;
 pub mod tray;
 pub mod workspace;
@@ -20,6 +22,7 @@ use windows_sys::Win32::{
     Foundation::{HWND, SYSTEMTIME, S_FALSE, S_OK},
     System::{
         Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED},
+        Diagnostics::Debug::MessageBeep,
         Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
         Registry::{
             RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
@@ -31,9 +34,10 @@ use windows_sys::Win32::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
             GetSystemMetrics, GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW,
-            SetWindowPos, ShowWindow, GWLP_WNDPROC, GWL_EXSTYLE, HWND_TOPMOST, LWA_ALPHA,
-            SM_CXSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
-            SW_SHOWNOACTIVATE, SW_SHOWNORMAL, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+            SetWindowPos, ShowWindow, SystemParametersInfoW, GWLP_WNDPROC, GWL_EXSTYLE,
+            HWND_TOPMOST, LWA_ALPHA, MB_OK, SM_CXSCREEN, SPI_GETCLIENTAREAANIMATION,
+            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
+            SW_SHOWNORMAL, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -66,6 +70,25 @@ impl Drop for ComGuard {
             unsafe { CoUninitialize() };
         }
     }
+}
+
+/// Reads the Windows animation effects preference, defaulting to enabled if unavailable.
+pub fn ui_animations_enabled() -> bool {
+    let mut enabled = 1_i32;
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        )
+    };
+    ok == 0 || enabled != 0
+}
+
+/// Plays the system's configured default sound for a completed countdown.
+pub fn signal_timer_done() {
+    unsafe { MessageBeep(MB_OK) };
 }
 
 /// Queries current local wall-clock time and system battery status via Win32.

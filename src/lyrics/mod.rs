@@ -8,6 +8,7 @@
 
 pub mod cache;
 pub mod client;
+pub mod local;
 pub mod netease;
 pub mod parser;
 pub mod romanize;
@@ -27,10 +28,14 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum LyricsSource {
     /// Community-maintained LRCLIB catalog.
-    #[default]
     Lrclib,
     /// NetEase Cloud Music's public lyric catalog.
     NetEase,
+    /// Checks an imported LRC, then LRCLIB and NetEase in order.
+    #[default]
+    Auto,
+    /// Uses only an imported, timestamped LRC for this track.
+    Local,
 }
 
 impl LyricsSource {
@@ -39,14 +44,19 @@ impl LyricsSource {
         match self {
             Self::Lrclib => 0,
             Self::NetEase => 1,
+            Self::Auto => 2,
+            Self::Local => 3,
         }
     }
 
-    /// Returns the next available source in the selector.
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Lrclib => Self::NetEase,
-            Self::NetEase => Self::Lrclib,
+    /// Resolves a source menu selection.
+    pub const fn from_ui_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::Lrclib),
+            1 => Some(Self::NetEase),
+            2 => Some(Self::Auto),
+            3 => Some(Self::Local),
+            _ => None,
         }
     }
 }
@@ -182,11 +192,6 @@ impl LyricsData {
             curr_index: curr_idx,
         }
     }
-
-    /// Returns the plain display text of every line, in order.
-    pub fn line_texts(&self) -> Vec<String> {
-        self.lines.iter().map(|l| l.text.clone()).collect()
-    }
 }
 
 /// Returns `true` when `text` contains Japanese script (hiragana, katakana, or CJK ideographs).
@@ -205,8 +210,8 @@ pub fn is_japanese(text: &str) -> bool {
     })
 }
 
-/// Fetches timestamped lyrics from the selected provider and its separate disk cache.
-pub fn fetch_lyrics_from_source(
+/// Fetches timestamped lyrics from a single online catalog and its disk cache.
+pub(crate) fn fetch_online(
     source: LyricsSource,
     title: &str,
     artist: &str,
@@ -227,6 +232,7 @@ pub fn fetch_lyrics_from_source(
             &cache_dir().join("netease"),
             now,
         ),
+        LyricsSource::Auto | LyricsSource::Local => None,
     }
 }
 

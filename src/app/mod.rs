@@ -2,12 +2,15 @@
 //! zero-CPU idle timers, and system tray action handling.
 
 mod callbacks;
+mod lyrics_actions;
+mod lyrics_worker;
+mod media_worker;
 mod notification_actions;
 mod state;
+mod timers;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
     rc::Rc,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -23,20 +26,30 @@ use crate::{
     app::{
         callbacks::{persist_config, wire_ui_callbacks},
         state::{
-            apply_prayer_location_labels, apply_snapshot, spawn_location_lookup,
-            update_system_status, SystemStatusCache,
+            apply_prayer_location_labels, spawn_location_lookup, update_system_status,
+            SystemStatusCache,
         },
     },
     config, logging,
-    lyrics::{self, LyricContext, LyricsSource},
-    media::{MediaCommand, MediaController},
+    lyrics::LyricContext,
+    media::MediaCommand,
     notifications,
-    platform::{self, TrayAction, COMPACT_LYRIC_MAX_WIDTH, COMPACT_LYRIC_MIN_WIDTH},
-    LyricRow, MainWindow,
+    platform::{self, TrayAction},
+    MainWindow,
 };
 
-/// Maximum cached tracks held in the in-memory lyric lookup cache.
-const LYRIC_CACHE_CAPACITY: usize = 64;
+type EqSyncCallback = Rc<dyn Fn(bool)>;
+thread_local! {
+    static SYNC_EQ_CB: RefCell<Option<EqSyncCallback>> = const { RefCell::new(None) };
+}
+
+fn sync_equalizer(is_playing: bool) {
+    SYNC_EQ_CB.with(|slot| {
+        if let Some(callback) = slot.borrow().as_ref() {
+            callback(is_playing);
+        }
+    });
+}
 
 /// Boots the Slint UI, spawns background workers, registers Win32 hit-test & tray,
 /// and runs the main event loop until quit.
@@ -51,6 +64,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let shared_cfg = Arc::new(Mutex::new(initial_cfg.clone()));
 
     let window = MainWindow::new()?;
+    window.set_carousel_motion_enabled(platform::ui_animations_enabled());
     let shutdown = Arc::new(AtomicBool::new(false));
 
     // Apply persisted user preferences at startup.
@@ -68,41 +82,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // Shared lyric context for instant interactive seek-to-lyric callbacks.
     let lyric_context_shared = Arc::new(Mutex::new(LyricContext::default()));
 
-    // Dedicated lyric fetcher thread with request deduplication and bounded cache.
-    let (lyric_fetch_tx, lyric_fetch_rx) =
-        mpsc::channel::<(String, LyricsSource, String, String, f64)>();
-    let (lyric_result_tx, lyric_result_rx) =
-        mpsc::channel::<(String, LyricsSource, Option<lyrics::LyricsData>)>();
-    let lyric_shutdown = Arc::clone(&shutdown);
-    thread::spawn(move || {
-        let mut cache: HashMap<String, Option<lyrics::LyricsData>> = HashMap::new();
-
-        while let Ok(mut req) = lyric_fetch_rx.recv() {
-            if lyric_shutdown.load(Ordering::Relaxed) {
-                break;
-            }
-            while let Ok(newer) = lyric_fetch_rx.try_recv() {
-                req = newer;
-            }
-
-            let (song_key, source, title, artist, duration) = req;
-            let cache_key = format!("{}:{song_key}", source.ui_index());
-            let result = if let Some(cached) = cache.get(&cache_key) {
-                cached.clone()
-            } else {
-                let fetched = lyrics::fetch_lyrics_from_source(source, &title, &artist, duration);
-                if cache.len() >= LYRIC_CACHE_CAPACITY {
-                    cache.clear();
-                }
-                cache.insert(cache_key, fetched.clone());
-                fetched
-            };
-
-            if lyric_result_tx.send((song_key, source, result)).is_err() {
-                break;
-            }
-        }
-    });
+    let lyric_worker = lyrics_worker::start(Arc::clone(&shutdown));
 
     // Channel for dispatching commands from UI thread to background media worker.
     let (cmd_tx, cmd_rx) = mpsc::channel::<MediaCommand>();
@@ -159,183 +139,19 @@ pub fn run() -> Result<(), slint::PlatformError> {
         }
     });
 
-    type EqSyncCallback = Rc<dyn Fn(bool)>;
-    thread_local! {
-        static SYNC_EQ_CB: RefCell<Option<EqSyncCallback>> = const { RefCell::new(None) };
-    }
     SYNC_EQ_CB.with(|slot| *slot.borrow_mut() = Some(sync_eq_state));
 
-    // Spawn background media controller worker thread with explicit COM MTA & "Doze Off" idle.
-    let worker_window = window.as_weak();
-    let worker_lyric_ctx = Arc::clone(&lyric_context_shared);
-    let worker_shutdown = Arc::clone(&shutdown);
-    thread::spawn(move || {
-        let _com_guard = platform::ComGuard::init_mta();
-        let mut controller = MediaController::new();
-        let mut volume = crate::media::volume::VolumeController::new();
-        let mut volume_panel_open = false;
-        let mut is_playing = false;
-        let mut lyrics_enabled = initial_cfg.lyrics_enabled;
-        let mut lyrics_source = initial_cfg.lyrics_source;
-        let mut cached_lyrics: Option<lyrics::LyricsData> = None;
-        let mut last_song_key = String::new();
-        let mut lyrics_dirty = false;
+    media_worker::start(
+        window.as_weak(),
+        &initial_cfg,
+        Arc::clone(&lyric_context_shared),
+        Arc::clone(&shutdown),
+        cmd_rx,
+        lyric_worker,
+    );
 
-        while !worker_shutdown.load(Ordering::Relaxed) {
-            while let Ok((song_key, source, result)) = lyric_result_rx.try_recv() {
-                if song_key == last_song_key && source == lyrics_source {
-                    cached_lyrics = result;
-                    lyrics_dirty = true;
-                }
-            }
-
-            while let Ok(cmd) = cmd_rx.try_recv() {
-                match cmd {
-                    MediaCommand::TogglePlayback => controller.toggle_playback(),
-                    MediaCommand::Next => controller.skip_next(),
-                    MediaCommand::Previous => controller.skip_previous(),
-                    MediaCommand::SeekFraction(fraction) => controller.seek_fraction(fraction),
-                    MediaCommand::SeekSeconds(seconds) => controller.seek_seconds(seconds),
-                    MediaCommand::SetLyricsEnabled(enabled) => lyrics_enabled = enabled,
-                    MediaCommand::SetLyricsSource(source) => {
-                        if lyrics_source != source {
-                            lyrics_source = source;
-                            last_song_key.clear();
-                            cached_lyrics = None;
-                            lyrics_dirty = true;
-                        }
-                    }
-                    MediaCommand::SelectSource(id) => {
-                        if controller.select_source(id) {
-                            last_song_key.clear();
-                            cached_lyrics = None;
-                            lyrics_dirty = true;
-                        }
-                    }
-                    MediaCommand::SetVolume(value) => volume.set_volume(value),
-                    MediaCommand::ToggleMute => volume.toggle_mute(),
-                    MediaCommand::SetVolumePanelOpen(open) => volume_panel_open = open,
-                }
-            }
-
-            if let Ok(mut snapshot) = controller.poll() {
-                if volume_panel_open {
-                    snapshot.volume = volume.poll();
-                }
-                is_playing = snapshot.is_playing;
-                let current_song_key = format!(
-                    "{}:{} - {}",
-                    snapshot.source_id, snapshot.title, snapshot.artist
-                );
-
-                let mut current_lyric_text = String::new();
-                let mut lyric_index: i32 = 0;
-                let mut word_before = String::new();
-                let mut word_current = String::new();
-                let mut word_after = String::new();
-                let mut has_word_sync = false;
-                let mut has_lyrics = false;
-
-                if lyrics_enabled && snapshot.title != "No Media Playing" {
-                    if current_song_key != last_song_key {
-                        last_song_key = current_song_key.clone();
-                        cached_lyrics = None;
-                        lyrics_dirty = true;
-                        let _ = lyric_fetch_tx.send((
-                            current_song_key.clone(),
-                            lyrics_source,
-                            snapshot.title.clone(),
-                            snapshot.artist.clone(),
-                            snapshot.duration_seconds as f64,
-                        ));
-                    }
-
-                    if let Some(lyrics_data) = &cached_lyrics {
-                        let ctx = lyrics_data
-                            .get_lyrics_context_detailed(snapshot.elapsed_seconds as f64);
-                        current_lyric_text = ctx.curr_text.clone();
-                        lyric_index = ctx.curr_index as i32;
-                        word_before = ctx.word_before.clone();
-                        word_current = ctx.word_current.clone();
-                        word_after = ctx.word_after.clone();
-                        has_word_sync = ctx.has_word_sync;
-                        has_lyrics = !lyrics_data.lines.is_empty();
-
-                        if let Ok(mut shared) = worker_lyric_ctx.lock() {
-                            *shared = ctx;
-                        }
-                    }
-                }
-
-                let lyric_clone = current_lyric_text.clone();
-                let word_before_clone = word_before.clone();
-                let word_current_clone = word_current.clone();
-                let word_after_clone = word_after.clone();
-                let show_lyrics = lyrics_enabled && has_lyrics;
-                let lines_update = if lyrics_dirty {
-                    lyrics_dirty = false;
-                    Some(
-                        cached_lyrics
-                            .as_ref()
-                            .map(|d| d.line_texts())
-                            .unwrap_or_default(),
-                    )
-                } else {
-                    None
-                };
-                platform::set_show_lyrics(show_lyrics);
-
-                let display_text = if !current_lyric_text.is_empty() {
-                    &current_lyric_text
-                } else {
-                    &snapshot.title
-                };
-                let char_count = display_text.chars().count();
-                let computed_lyric_w = (char_count as f32 * 6.8 + 68.0)
-                    .clamp(COMPACT_LYRIC_MIN_WIDTH, COMPACT_LYRIC_MAX_WIDTH);
-                platform::set_current_lyric_width(computed_lyric_w.round() as i32);
-
-                let _ = worker_window.upgrade_in_event_loop(move |w| {
-                    SYNC_EQ_CB.with(|slot| {
-                        if let Some(cb) = slot.borrow().as_ref() {
-                            cb(snapshot.is_playing);
-                        }
-                    });
-
-                    // Full lyric list is pushed only when the track/lyrics change; the
-                    // ribbon then scrolls smoothly by animating `lyric-index`.
-                    if let Some(lines) = lines_update {
-                        let items: Vec<LyricRow> = lines
-                            .into_iter()
-                            .map(|text| {
-                                let roman = lyrics::romanize_line(&text);
-                                let has_roman = roman.is_some();
-                                LyricRow {
-                                    jp: lyrics::is_japanese(&text),
-                                    text: text.into(),
-                                    roman: roman.unwrap_or_default().into(),
-                                    has_roman,
-                                }
-                            })
-                            .collect();
-                        w.set_lyric_lines(slint::ModelRc::new(slint::VecModel::from(items)));
-                    }
-                    w.set_lyric_index(lyric_index);
-                    apply_snapshot(&w, snapshot);
-                    w.set_show_lyrics(show_lyrics);
-                    w.set_current_lyric_line(lyric_clone.into());
-                    w.set_lyric_width(computed_lyric_w);
-                    w.set_lyric_word_before(word_before_clone.into());
-                    w.set_lyric_word_current(word_current_clone.into());
-                    w.set_lyric_word_after(word_after_clone.into());
-                    w.set_has_word_sync(has_word_sync);
-                });
-            }
-
-            let sleep_ms = if is_playing { 250 } else { 1000 };
-            thread::sleep(Duration::from_millis(sleep_ms));
-        }
-    });
+    lyrics_actions::wire(&window, cmd_tx.clone(), Arc::clone(&shared_cfg));
+    timers::wire(&window);
 
     // Zero-CPU blocking tray action dispatcher thread.
     let (tray_tx, tray_rx) = mpsc::channel::<TrayAction>();

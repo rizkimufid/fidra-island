@@ -4,6 +4,14 @@ use super::{SystemStatus, TrayAction};
 use std::path::Path;
 use std::sync::mpsc;
 
+/// Reports that the Windows LRC picker is unavailable on this platform.
+pub fn pick_lrc_file() -> std::io::Result<Option<std::path::PathBuf>> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Impor .lrc tersedia di Windows.",
+    ))
+}
+
 /// No-op COM guard on non-Windows platforms.
 pub struct ComGuard;
 
@@ -13,6 +21,14 @@ impl ComGuard {
         Self
     }
 }
+
+/// Enables UI motion when no platform animation preference is available.
+pub fn ui_animations_enabled() -> bool {
+    true
+}
+
+/// No-op timer sound on non-Windows targets.
+pub fn signal_timer_done() {}
 
 /// Returns a static placeholder status on non-Windows targets.
 pub fn query_system_status() -> SystemStatus {

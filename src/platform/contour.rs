@@ -26,12 +26,14 @@ pub struct HitTestState {
     pub notification_active: bool,
     /// Dynamic compact lyric width in logical pixels.
     pub current_lyric_width: i32,
-    /// Active expanded carousel page (`0` = media, `1` = prayer, `2` = notifications).
+    /// Active expanded carousel page (media, prayer, notifications, or Waktu).
     pub expanded_page: i32,
     /// Whether the wide media source and volume view is open.
     pub media_settings_open: bool,
     /// Animated inner island width, or `0` before Slint reports its first frame.
     pub current_island_width: i32,
+    /// Animated inner island height, or `0` before Slint reports its first frame.
+    pub current_island_height: i32,
 }
 
 impl HitTestState {
@@ -77,7 +79,9 @@ pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTest
         } else {
             w
         };
-        (w, EXPANDED_HEIGHT, EAR_FLARE_WIDTH, EXPANDED_CORNER_RADIUS)
+        // Keep the existing hover guard during expansion from compact mode.
+        let h = state.current_island_height.max(EXPANDED_HEIGHT);
+        (w, h, EAR_FLARE_WIDTH, EXPANDED_CORNER_RADIUS)
     } else if state.is_tucked() {
         (
             TUCKED_WIDTH,
@@ -167,6 +171,7 @@ mod tests {
             expanded_page: 0,
             media_settings_open: false,
             current_island_width: 0,
+            current_island_height: 0,
         }
     }
 
@@ -283,6 +288,30 @@ mod tests {
         };
         assert!(is_point_in_island_contour(60, 100, notification_page));
         assert!(!is_point_in_island_contour(10, 100, notification_page));
+    }
+
+    #[test]
+    fn page_switcher_tracks_the_animated_bottom_edge_and_rounded_corners() {
+        use super::super::EXPANDED_PAGE_SWITCHER_HEIGHT;
+
+        let midpoint = (EXPANDED_HEIGHT + EXPANDED_PAGE_SWITCHER_HEIGHT) / 2;
+        for height in [EXPANDED_HEIGHT, midpoint, EXPANDED_PAGE_SWITCHER_HEIGHT] {
+            let expanded = HitTestState {
+                is_expanded: true,
+                current_island_height: height,
+                ..compact_state()
+            };
+
+            assert!(is_point_in_island_contour(340, height, expanded));
+            assert!(!is_point_in_island_contour(340, height + 1, expanded));
+            assert!(!is_point_in_island_contour(180, height - 2, expanded));
+        }
+
+        let collapsed = HitTestState {
+            current_island_height: EXPANDED_PAGE_SWITCHER_HEIGHT,
+            ..compact_state()
+        };
+        assert!(!is_point_in_island_contour(340, midpoint, collapsed));
     }
 
     #[test]

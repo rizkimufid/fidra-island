@@ -10,7 +10,7 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 |---|---:|---:|---:|---:|---:|---:|
 | **Root Window** | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` |
 | **Island Width** | `96px` center (`140px` with wings) | `290px` | `310px` | `280px – 420px` | `320px` | `610px` (also media settings) |
-| **Island Height** | `8px` | `38px` | `38px` | `38px` | `184px` (`184px` hit-test) | `184px` (`184px` hit-test) |
+| **Island Height** | `8px` | `38px` | `38px` | `38px` | `184px` (`202px` on navigation hover) | `184px` (`202px` on navigation hover) |
 | **Bottom Radius** | `8px` meniscus curve | `19px` | `19px` | `19px` | `26px` | `26px` |
 | **Ear Flares (L/R)** | `22px` wing, `30px` S-curve span | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` | `14 x 14px` |
 
@@ -61,17 +61,19 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
   - Long lyrics and romanized subtitles use `word-wrap` and expand their entries, pushing neighbors outward. The active entry remains centered, while the outer entries may clip at the viewport edge when the text needs more room.
   - All lyrics remain mounted in one vertically laid-out ribbon. The active row's measured position centers the ribbon, which scrolls over `440ms` using `cubic-bezier(0.22, 1.0, 0.36, 1.0)` when the lyric index changes. This preserves line continuity during scrolling.
   - Active text is `15px` bold; surrounding text is `12px` with distance-based opacity. Short word-synced lines retain karaoke coloring; wrapped lines show the complete lyric.
-  - The expanded toolbar shows a `62 x 22px` source selector labeled `LRCLIB` or `NETEASE` while lyrics are enabled. Clicking it changes the persisted provider and reloads lyrics for the current song.
+  - With lyrics enabled, the `70 x 22px` toolbar button opens the lyrics source picker in the content layer. It offers Otomatis, LRCLIB, NetEase, and LRC lokal, shows the active lyric source, and imports timed `.lrc` files for the current song.
 - **Media settings stack:** The `20px` source button opens a dedicated `570 x 128px` content layer on the island's existing obsidian background, with no separate panel surface or rounded card. Player content shifts down `10px` and fades out over `160ms`; settings rise from `14px` below and fade in after `140ms` over `220ms`. Closing reverses the settings movement in `160ms` and fade in `120ms`, while player content returns over `240ms`. The island morphs from `320px` to `610px` when lyrics are off. The left `56%` lists Auto and live sessions; the right side shows volume with explicit `0%/100%` endpoints and mute. Pagination fades out while the stack is open; the top toolbar and `680 x 220px` root remain in place.
-- **Expanded Carousel Slider (Page 0: Media / Page 1: Jadwal Sholat / Page 2: Notifications):**
-  - **Horizontal Slide:** `340ms` duration with `cubic-bezier(0.22, 1.0, 0.36, 1.0)` easing. The three pages share the same clipped viewport.
-  - **Pagination Indicators:** Three interactive pill dots at bottom center with emerald `#10B981` for prayer and sky `#7DD3FC` for notifications.
-  - **Toolbar Shortcut:** Moon icon button (`assets/icons/moon.svg`) toggles between Page 0 and Page 1 directly.
+- **Expanded Carousel Slider (Media, Jadwal Sholat, Notifications, Waktu):**
+  - Pages share one clipped viewport. The incoming and outgoing content slide `42px` in the navigation direction over `280ms` with `cubic-bezier(0.22, 1.0, 0.36, 1.0)` easing. The entering page fades in over `220ms` and the leaving page fades out over `150ms`. Clicking another destination can redirect the transition in progress.
+  - Hovering the bottom-center dots extends the shell downward by `18px` over `230ms`. The `134 x 22px` capsule descends `12px`, leaving `8px` below its border. Music, moon, bell, and timer icons fade in after `45ms`. The hover area spans the original dots and the exposed capsule so the pointer can move down to the icons. Moving away retracts the shell over `180ms` and restores the dots.
+  - Tinted highlights glide between the revealed icons over `220ms`, and the pressed icon shrinks briefly.
+  - The switcher and carousel content use immediate transitions when Windows animation effects are off at startup.
+- **Waktu page:** The existing `570 x 128px` viewport places an amber countdown beside the independent stopwatch. Focus and break presets run for 25 and 5 minutes. Timer bebas spans 1 to 120 minutes. Each clock has start, pause, and reset controls.
 - **Contextual Notification Alert Pulse:**
   - Windows notifications temporarily use a `340 x 38px` compact pill. App name and generic “Notifikasi baru” appear for four seconds; message text appears only when the user enables previews in the tray.
   - The pill crossfades over `240ms` and uses the existing `340ms` width spring. It temporarily prevents top-edge tucking, then restores the previous media or tucked layout.
   - While expanded, the same banner appears over the expanded content without resizing the root or replacing the active page.
-  - A third carousel page lists up to 30 notices from the current session, with a clear-all action. The page uses the existing `610 x 184px` expanded surface and the three-position page switcher.
+  - A third carousel page lists up to 30 notices from the current session, with a clear-all action. The page uses the existing `610 x 184px` expanded surface.
   - Temporary banner expansions (waktu sholat / reminder minum) pop out for 6–8 seconds with spring overshoot, then automatically retract to compact mode.
 - **Tactile Micro-Interactions:**
   - `PlayPauseButton` shrinks `-3px` on press (`180ms`).

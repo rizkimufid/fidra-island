@@ -22,6 +22,9 @@ pub fn parse_lrc(lrc_content: &str) -> Vec<LyricLine> {
         {
             if let Some(val_str) = rest.strip_suffix(']') {
                 if let Ok(ms) = val_str.trim().parse::<f64>() {
+                    if !ms.is_finite() {
+                        continue;
+                    }
                     offset_sec = ms / 1000.0;
                 }
             }
@@ -137,7 +140,8 @@ pub(crate) fn parse_timestamp(stamp: &str) -> Option<f64> {
     let (minutes, seconds) = stamp.split_once(':')?;
     let minutes = minutes.parse::<f64>().ok()?;
     let seconds = seconds.replace(':', ".").parse::<f64>().ok()?;
-    Some(minutes * 60.0 + seconds)
+    let total_seconds = minutes * 60.0 + seconds;
+    (minutes >= 0.0 && seconds >= 0.0 && total_seconds.is_finite()).then_some(total_seconds)
 }
 
 #[cfg(test)]

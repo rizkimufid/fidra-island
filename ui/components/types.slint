@@ -30,3 +30,19 @@ export struct MediaSourceRow {
     is-selected: bool,
 }
 
+export enum TimerAction {
+    focus, short-break, custom, less, more, toggle-countdown, reset-countdown,
+    toggle-stopwatch, reset-stopwatch,
+}
+
+export struct TimerView {
+    mode: int,
+    minutes: int,
+    countdown: string,
+    countdown-running: bool,
+    countdown-finished: bool,
+    countdown-progress: float,
+    stopwatch: string,
+    stopwatch-running: bool,
+}
+

@@ -42,7 +42,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             lyrics_enabled: false,
-            lyrics_source: LyricsSource::Lrclib,
+            lyrics_source: LyricsSource::Auto,
             notifications_enabled: false,
             notification_preview: false,
             is_pinned: false,
@@ -86,10 +86,15 @@ pub fn save(config: &AppConfig) -> std::io::Result<()> {
 
 /// Atomically writes [`AppConfig`] to `path` (creates parent directories if needed).
 pub fn save_to(path: &Path, config: &AppConfig) -> std::io::Result<()> {
+    write_json(path, config)
+}
+
+/// Writes application JSON data atomically next to its destination.
+pub(crate) fn write_json(path: &Path, data: &impl Serialize) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let json = serde_json::to_string_pretty(config)
+    let json = serde_json::to_string_pretty(data)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp_path = path.with_extension("json.tmp");
     fs::write(&tmp_path, json)?;
@@ -137,7 +142,7 @@ mod tests {
         let loaded = load_from(&path);
         assert!(loaded.lyrics_enabled);
         assert!(!loaded.is_pinned);
-        assert_eq!(loaded.lyrics_source, LyricsSource::Lrclib);
+        assert_eq!(loaded.lyrics_source, LyricsSource::Auto);
         assert!(!loaded.launch_at_startup);
 
         let _ = fs::remove_dir_all(&dir);

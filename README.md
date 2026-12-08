@@ -7,7 +7,8 @@ Fidra Island sits flush against the top edge of your primary display, providing 
 ## Features
 
 - **Native Windows GSMTC Integration**: Automatically tracks active media sessions (Spotify, YouTube Music, Apple Music, browser media, etc.) with real-time timeline extrapolation and non-blocking transport controls (Play/Pause, Next, Previous, Seek).
-- **Synced & Word-Level Lyrics (LRCLIB)**: Asynchronous background lookup with metadata sanitization, `[offset:]` support, in-memory caching, request deduplication, 3-line display, and interactive click-to-seek.
+- **Synced & Word-Level Lyrics** — Enable lyrics and open the toolbar source picker. Otomatis checks your imported `.lrc`, then LRCLIB and NetEase. Choose a single source or import a timed file for the current track.
+- **Waktu** — Use the timer icon in the Island navigation for focus, a short break, a custom countdown, or a separate stopwatch. Active clocks account for sleep and restart.
 - **Seamless Top-Edge Morphing UI**: Fixed `680x220` logical transparent viewport with asymmetric spring curves, tangential ear flares, and DPI-aware `WM_NCHITTEST` desktop click-through.
 - **Zero-CPU Idle Architecture**: Equalizer timer stops completely when playback pauses, system status updates are deduplicated, and album artwork is decoded only on track change.
 - **Native System Telemetry**: Compact mode displays local time (`HH:mm`) and a circular battery ring with charging state via Win32 APIs.

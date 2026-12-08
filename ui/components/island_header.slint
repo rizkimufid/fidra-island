@@ -1,0 +1,64 @@
+import { TopToolbar } from "top_toolbar.slint";
+
+export component IslandHeader inherits HorizontalLayout {
+    in property <int> active-page;
+    in property <bool> is-playing;
+    in property <bool> lyrics-enabled;
+    in property <bool> romanize-enabled;
+    in property <bool> is-pinned;
+    in property <int> lyrics-source;
+    in property <bool> media-settings-open;
+    in property <bool> lyrics-settings-open;
+    out property <bool> has-hover: toolbar.has-hover;
+    callback toggle-lyrics();
+    callback toggle-romanize();
+    callback open-lyrics-sources();
+    callback toggle-pinned();
+    callback toggle-expanded();
+
+    height: 24px;
+    alignment: space-between;
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: root.active-page == 1 ? #10B981 : (root.active-page == 3 ? #FBBF24
+                : (root.is-playing ? #1ED760 : #38BDF8));
+            animate background { duration: 250ms; }
+        }
+        Text {
+            visible: root.active-page != 0 || root.lyrics-enabled || root.media-settings-open;
+            min-width: 0px;
+            max-width: self.visible ? 120px : 0px;
+            overflow: elide;
+            text: root.lyrics-settings-open ? "SUMBER LIRIK" : root.media-settings-open ? "SUMBER AUDIO"
+                : root.active-page == 1 ? "JADWAL SHOLAT" : root.active-page == 2 ? "NOTIFIKASI"
+                : root.active-page == 3 ? "WAKTU" : "FIDRA ISLAND";
+            font-size: 10px;
+            font-weight: 800;
+            color: #64748B;
+            letter-spacing: 0.8px;
+            vertical-alignment: center;
+        }
+    }
+
+    toolbar := TopToolbar {
+        y: (parent.height - self.height) / 2;
+        active-page: root.active-page;
+        lyrics-enabled: root.lyrics-enabled;
+        lyrics-source: root.lyrics-source;
+        lyrics-sources-open: root.lyrics-settings-open;
+        romanize-enabled: root.romanize-enabled;
+        is-pinned: root.is-pinned;
+        toggle-lyrics => { root.toggle-lyrics(); }
+        open-lyrics-sources => { root.open-lyrics-sources(); }
+        toggle-romanize => { root.toggle-romanize(); }
+        toggle-pinned => { root.toggle-pinned(); }
+        toggle-expanded => { root.toggle-expanded(); }
+    }
+}

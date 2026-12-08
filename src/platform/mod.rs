@@ -27,6 +27,8 @@ pub const EXPANDED_LYRICS_WIDTH: i32 = 610;
 pub const COMPACT_HEIGHT: i32 = 38;
 /// Logical expanded island height.
 pub const EXPANDED_HEIGHT: i32 = 184;
+/// Logical expanded island height while the page switcher is revealed.
+pub const EXPANDED_PAGE_SWITCHER_HEIGHT: i32 = 202;
 /// Horizontal width of each tangential top-edge ear flare.
 pub const EAR_FLARE_WIDTH: i32 = 14;
 /// Bottom corner radius in compact mode (logical px).
@@ -90,6 +92,7 @@ static CURRENT_LYRIC_WIDTH: AtomicI32 = AtomicI32::new(COMPACT_WIDTH);
 static EXPANDED_PAGE: AtomicI32 = AtomicI32::new(0);
 static MEDIA_SETTINGS_OPEN: AtomicBool = AtomicBool::new(false);
 static CURRENT_ISLAND_WIDTH: AtomicI32 = AtomicI32::new(0);
+static CURRENT_ISLAND_HEIGHT: AtomicI32 = AtomicI32::new(0);
 
 /// Updates whether the island is currently expanded (used by hit-testing).
 pub fn set_expanded(v: bool) {
@@ -109,6 +112,14 @@ pub fn set_media_settings_open(v: bool) {
 pub fn set_current_island_width(width: i32) {
     let width = width.clamp(1, WINDOW_WIDTH - EAR_FLARE_WIDTH * 2);
     if CURRENT_ISLAND_WIDTH.swap(width, Ordering::Relaxed) != width {
+        notify_hit_test_changed();
+    }
+}
+
+/// Tracks the animated bottom edge so the page switcher's new area receives pointer input.
+pub fn set_current_island_height(height: i32) {
+    let height = height.clamp(1, EXPANDED_PAGE_SWITCHER_HEIGHT);
+    if CURRENT_ISLAND_HEIGHT.swap(height, Ordering::Relaxed) != height {
         notify_hit_test_changed();
     }
 }
@@ -182,7 +193,7 @@ pub fn set_current_lyric_width(w: i32) {
     }
 }
 
-/// Updates the active expanded page (`0` = media, `1` = prayer, `2` = notifications).
+/// Updates the active expanded page (media, prayer, notifications, or Waktu).
 pub fn set_expanded_page(page: i32) {
     if EXPANDED_PAGE.swap(page, Ordering::Relaxed) != page {
         notify_hit_test_changed();
@@ -203,6 +214,7 @@ pub fn current_hit_test_state() -> HitTestState {
         expanded_page: EXPANDED_PAGE.load(Ordering::Relaxed),
         media_settings_open: MEDIA_SETTINGS_OPEN.load(Ordering::Relaxed),
         current_island_width: CURRENT_ISLAND_WIDTH.load(Ordering::Relaxed),
+        current_island_height: CURRENT_ISLAND_HEIGHT.load(Ordering::Relaxed),
     }
 }
 
@@ -234,16 +246,18 @@ pub fn get_battery_arc_path(pct: f32) -> String {
 mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    notify_hit_test_changed, open_logs_dir, query_system_status, remove_tray_icon,
-    set_launch_at_startup, set_overlay_visible, try_init_overlay, ComGuard,
+    notify_hit_test_changed, open_logs_dir, pick_lrc_file, query_system_status, remove_tray_icon,
+    set_launch_at_startup, set_overlay_visible, signal_timer_done, try_init_overlay,
+    ui_animations_enabled, ComGuard,
 };
 
 #[cfg(not(target_os = "windows"))]
 mod stub;
 #[cfg(not(target_os = "windows"))]
 pub use stub::{
-    notify_hit_test_changed, open_logs_dir, query_system_status, remove_tray_icon,
-    set_launch_at_startup, set_overlay_visible, try_init_overlay, ComGuard,
+    notify_hit_test_changed, open_logs_dir, pick_lrc_file, query_system_status, remove_tray_icon,
+    set_launch_at_startup, set_overlay_visible, signal_timer_done, try_init_overlay,
+    ui_animations_enabled, ComGuard,
 };
 
 /// Convenience helper for opening the application's log directory.

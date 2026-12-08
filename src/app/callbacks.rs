@@ -73,6 +73,7 @@ pub(crate) fn wire_ui_callbacks(
         let _ = tx_volume_panel.send(MediaCommand::SetVolumePanelOpen(open));
     });
     window.on_island_width_changed(platform::set_current_island_width);
+    window.on_island_height_changed(platform::set_current_island_height);
 
     let tx_seek = cmd_tx.clone();
     window.on_seek(move |fraction| {
@@ -91,21 +92,6 @@ pub(crate) fn wire_ui_callbacks(
             if let Some(t) = target_time {
                 let _ = tx_lyric_seek.send(MediaCommand::SeekSeconds(t));
             }
-        }
-    });
-
-    let source_window = window.as_weak();
-    let source_tx = cmd_tx.clone();
-    let source_cfg = Arc::clone(&shared_cfg);
-    window.on_cycle_lyrics_source(move || {
-        let next = source_cfg
-            .lock()
-            .map(|cfg| cfg.lyrics_source.next())
-            .unwrap_or_default();
-        if let Some(w) = source_window.upgrade() {
-            w.set_lyrics_source(next.ui_index());
-            let _ = source_tx.send(MediaCommand::SetLyricsSource(next));
-            persist_config(&source_cfg, |cfg| cfg.lyrics_source = next);
         }
     });
 

@@ -1,192 +1,154 @@
-// Fidra Island — Bottom Dynamic Page Indicator & Interactive Capsule
-// Resting: Minimal iOS-style pagination pill dots.
-// Hovered: Smoothly expands into micro-capsule with interactive Musik & Sholat icons.
+struct PageDestination {
+    label: string,
+    icon: image,
+    accent: color,
+}
 
 export component PageSwitcher inherits Rectangle {
     in property <int> active-page: 0;
-    out property <bool> has-hover: hover-area.has-hover || touch-m.has-hover || touch-p.has-hover || touch-n.has-hover;
+    in property <bool> interactive: true;
+    in property <bool> motion-enabled: true;
+    out property <bool> has-hover: root.interactive && hover-area.has-hover;
+    out property <int> page-count: root.destinations.length;
+    out property <length> bar-height: 22px;
+    out property <length> resting-inset: 2px;
+    out property <length> max-extension: root.capsule-travel + root.hover-inset - root.resting-inset;
+    out property <length> extension: root.has-hover ? root.max-extension : 0px;
     callback set-page(int);
 
-    private property <bool> is-hovered: self.has-hover;
+    private property <[PageDestination]> destinations: [
+        { label: "Musik", icon: @image-url("../../assets/icons/music.svg"), accent: #38BDF8 },
+        { label: "Jadwal Sholat", icon: @image-url("../../assets/icons/moon.svg"), accent: #10B981 },
+        { label: "Notifikasi", icon: @image-url("../../assets/icons/bell.svg"), accent: #7DD3FC },
+        { label: "Waktu", icon: @image-url("../../assets/icons/timer.svg"), accent: #FBBF24 },
+    ];
+    private property <color> active-accent: root.destinations[root.active-page].accent;
+    private property <length> slot-width: 32px;
+    private property <length> compact-width: 50px;
+    private property <length> hover-inset: 8px;
+    private property <length> capsule-travel: 12px;
+    private property <length> capsule-offset: (root.extension / root.max-extension) * root.capsule-travel;
 
-    width: self.is-hovered ? 100px : 50px;
-    height: self.is-hovered ? 22px : 14px;
-    border-radius: self.height / 2;
-    background: self.is-hovered ? #141722EE : transparent;
-    border-width: self.is-hovered ? 1px : 0px;
-    border-color: #262B3B;
-    clip: true;
-
-    animate width, height, border-radius, background, border-color {
-        duration: 200ms;
+    width: root.slot-width * root.page-count + 6px;
+    height: root.bar-height + root.extension;
+    animate extension {
+        duration: root.motion-enabled ? (root.has-hover ? 230ms : 180ms) : 0ms;
         easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
 
-    // TouchArea wrapping the capsule for hover detection and scroll
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.capsule-offset + (root.bar-height - self.height) / 2;
+        width: root.has-hover ? root.width : root.compact-width;
+        height: root.has-hover ? root.bar-height : 14px;
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: #262B3B;
+        background: #141722EE;
+        opacity: root.has-hover ? 1.0 : 0.0;
+        animate width, height, opacity {
+            duration: root.motion-enabled ? (root.has-hover ? 210ms : 150ms) : 0ms;
+            easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+        }
+    }
+
+    HorizontalLayout {
+        y: 0px;
+        height: root.bar-height;
+        alignment: center;
+        spacing: 5px;
+        opacity: root.has-hover ? 0.0 : 1.0;
+        animate opacity { duration: root.motion-enabled ? 120ms : 0ms; easing: ease-out; }
+
+        for destination[index] in root.destinations: Rectangle {
+            width: root.active-page == index ? 12px : 4px;
+            height: 4px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 2px;
+            background: root.active-page == index ? destination.accent : #475569;
+            animate width, background {
+                duration: root.motion-enabled ? 180ms : 0ms;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
+        }
+    }
+
+    // Anchor the hover area at the dots so the pointer can follow the capsule down.
     hover-area := TouchArea {
-        width: 100%;
-        height: 100%;
+        x: (parent.width - self.width) / 2;
+        width: root.has-hover ? root.width : root.compact-width;
+        height: parent.height;
+        enabled: root.interactive;
         scroll-event(event) => {
             if event.delta-y < 0px || event.delta-x < 0px {
-                root.set-page(Math.min(root.active-page + 1, 2));
+                root.set-page(Math.min(root.active-page + 1, root.page-count - 1));
             } else if event.delta-y > 0px || event.delta-x > 0px {
                 root.set-page(Math.max(root.active-page - 1, 0));
             }
             accept
         }
-    }
 
-    // State A: Resting Minimal Pagination Dots
-    Rectangle {
-        width: 100%;
-        height: 100%;
-        opacity: root.is-hovered ? 0.0 : 1.0;
-        visible: self.opacity > 0.01;
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.capsule-offset;
+            width: root.slot-width * root.page-count;
+            height: root.bar-height;
+            opacity: root.has-hover ? 1.0 : 0.0;
+            visible: root.has-hover || self.opacity > 0.01;
+            animate opacity {
+                duration: root.motion-enabled ? (root.has-hover ? 180ms : 100ms) : 0ms;
+                delay: root.motion-enabled && root.has-hover ? 45ms : 0ms;
+                easing: ease-out;
+            }
 
-        animate opacity {
-            duration: 160ms;
-            easing: ease-out;
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            spacing: 5px;
-
-            // Dot 0: Musik
             Rectangle {
-                width: root.active-page == 0 ? 12px : 4px;
-                height: 4px;
+                x: root.active-page * root.slot-width + (root.slot-width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                border-radius: 2px;
-                background: root.active-page == 0 ? #38BDF8 : #47556988;
-
-                animate width, background {
-                    duration: 200ms;
+                width: 28px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.active-accent.with-alpha(0.14);
+                border-width: 1px;
+                border-color: root.active-accent.with-alpha(0.28);
+                animate x, background, border-color {
+                    duration: root.motion-enabled ? 220ms : 0ms;
                     easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
                 }
             }
 
-            // Dot 1: Sholat
-            Rectangle {
-                width: root.active-page == 1 ? 12px : 4px;
-                height: 4px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 2px;
-                background: root.active-page == 1 ? #10B981 : #47556988;
+            for destination[index] in root.destinations: Rectangle {
+                x: index * root.slot-width;
+                width: root.slot-width;
+                height: parent.height;
+                accessible-role: AccessibleRole.button;
+                accessible-label: destination.label;
+                accessible-action-default => { root.set-page(index); }
 
-                animate width, background {
-                    duration: 200ms;
-                    easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-                }
-            }
-            Rectangle {
-                width: root.active-page == 2 ? 12px : 4px;
-                height: 4px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 2px;
-                background: root.active-page == 2 ? #7DD3FC : #47556988;
-                animate width, background { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-            }
-        }
-    }
-
-    // State B: Hovered Interactive Icon Capsule
-    Rectangle {
-        width: 100%;
-        height: 100%;
-        opacity: root.is-hovered ? 1.0 : 0.0;
-        visible: self.opacity > 0.01;
-
-        animate opacity {
-            duration: 180ms;
-            easing: ease-out;
-        }
-
-        HorizontalLayout {
-            padding: 2px;
-            spacing: 4px;
-            alignment: center;
-
-            // Icon 0: Musik
-            btn-m := Rectangle {
-                width: 28px;
-                height: 18px;
-                border-radius: 9px;
-                background: root.active-page == 0 ? #38BDF828 : (touch-m.has-hover ? #FFFFFF14 : transparent);
-                border-width: root.active-page == 0 ? 1px : 0px;
-                border-color: #38BDF855;
-
-                animate background, border-color {
-                    duration: 140ms;
-                    easing: ease-out;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 28px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: button.pressed ? #FFFFFF22 : (button.has-hover ? #FFFFFF10 : transparent);
+                    animate background { duration: root.motion-enabled ? 100ms : 0ms; easing: ease-out; }
                 }
 
                 Image {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 11px;
-                    height: 11px;
-                    source: @image-url("../../assets/icons/music.svg");
-                    colorize: root.active-page == 0 ? #38BDF8 : #94A3B8;
+                    width: button.pressed ? 11px : 13px;
+                    height: self.width;
+                    source: destination.icon;
+                    colorize: root.active-page == index ? destination.accent : #94A3B8;
+                    animate width { duration: root.motion-enabled ? 100ms : 0ms; easing: ease-out; }
+                    animate colorize { duration: root.motion-enabled ? 140ms : 0ms; easing: ease-out; }
                 }
 
-                touch-m := TouchArea {
+                button := TouchArea {
+                    enabled: root.has-hover;
                     mouse-cursor: pointer;
-                    clicked => {
-                        root.set-page(0);
-                    }
-                }
-            }
-
-            // Icon 1: Sholat
-            btn-p := Rectangle {
-                width: 28px;
-                height: 18px;
-                border-radius: 9px;
-                background: root.active-page == 1 ? #10B98128 : (touch-p.has-hover ? #FFFFFF14 : transparent);
-                border-width: root.active-page == 1 ? 1px : 0px;
-                border-color: #10B98155;
-
-                animate background, border-color {
-                    duration: 140ms;
-                    easing: ease-out;
-                }
-
-                Image {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    width: 11px;
-                    height: 11px;
-                    source: @image-url("../../assets/icons/moon.svg");
-                    colorize: root.active-page == 1 ? #10B981 : #94A3B8;
-                }
-
-                touch-p := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.set-page(1);
-                    }
-                }
-            }
-
-            btn-n := Rectangle {
-                width: 28px;
-                height: 18px;
-                border-radius: 9px;
-                background: root.active-page == 2 ? #38BDF828 : (touch-n.has-hover ? #FFFFFF14 : transparent);
-                border-width: root.active-page == 2 ? 1px : 0px;
-                border-color: #38BDF855;
-                Image {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    width: 11px;
-                    height: 11px;
-                    source: @image-url("../../assets/icons/bell.svg");
-                    colorize: root.active-page == 2 ? #7DD3FC : #94A3B8;
-                }
-                touch-n := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.set-page(2); }
+                    clicked => { root.set-page(index); }
                 }
             }
         }

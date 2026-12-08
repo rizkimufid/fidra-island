@@ -1,0 +1,18 @@
+export component SettingsLayer inherits Rectangle {
+    in property <bool> open;
+
+    y: root.open ? 0px : 14px;
+    visible: self.opacity > 0.01;
+    opacity: root.open ? 1.0 : 0.0;
+    animate y {
+        duration: root.open ? 300ms : 160ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+    animate opacity {
+        delay: root.open ? 140ms : 0ms;
+        duration: root.open ? 220ms : 120ms;
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+    }
+
+    @children
+}

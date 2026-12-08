@@ -9,7 +9,7 @@ flowchart LR
     subgraph UI["Main Thread (Slint Event Loop + Win32 WndProc)"]
         SlintUI["MainWindow (ui/main.slint)"]
         HitTest["Win32 Layered Passthrough<br/>(WS_EX_TRANSPARENT + WM_INPUT + WM_NCHITTEST)"]
-        Timers["Timers<br/>(eq_timer, sys_timer, hover debounce)"]
+        Timers["UI timers<br/>(equalizer, system status, hover, Waktu)"]
     end
 
     subgraph Media["Media Worker Thread"]
@@ -21,8 +21,10 @@ flowchart LR
 
     subgraph Lyrics["Lyric Fetcher Thread"]
         Dedup["Request Deduplicator<br/>+ 64-entry Cache"]
-        Providers["Selected LRCLIB / NetEase Client<br/>(ureq::Agent + LRC Parser)"]
+        Providers["Local LRC, LRCLIB, NetEase<br/>(shared parser and HTTP agent)"]
     end
+
+    Importer["On-demand LRC import worker<br/>Native picker and local storage"]
 
     subgraph Notify["Notification Listener Worker"]
         Listener["WinRT NotificationChanged"]
@@ -32,9 +34,11 @@ flowchart LR
 
     SlintUI -- "mpsc::Sender<MediaCommand>" --> Controller
     Controller -- "Weak::upgrade_in_event_loop" --> SlintUI
-    Controller -- "mpsc (song_key, meta)" --> Dedup
+    Controller -- "mpsc (request ID, metadata, selected source)" --> Dedup
     Dedup --> Providers
-    Providers -- "mpsc (song_key, source, LyricsData)" --> LyricCtx
+    Providers -- "mpsc (request ID, resolved source, LyricsData)" --> LyricCtx
+    SlintUI -- "explicit file import" --> Importer
+    Importer -- "Weak::upgrade_in_event_loop" --> SlintUI
     SlintUI -- "source selection + MediaCommand" --> Controller
     SlintUI -- "volume/mute MediaCommand" --> Volume
     Volume -- "volume snapshot via upgrade_in_event_loop" --> SlintUI
@@ -52,7 +56,7 @@ flowchart LR
 - Fixed `680px x 220px` logical transparent root `Window` (`no-frame: true`, `always-on-top: true`).
 - Unified morphing wrapper (`island-wrapper`) combining the obsidian `island` body and synchronized left/right tangential ear flares (`14px` each).
 - Persistent Compact and Expanded layers controlled via opacity and layout animations.
-- Emits user intents via Slint callbacks (`toggle-playback`, `skip-next`, `skip-previous`, `seek`, `seek-to-lyric`, `toggle-lyrics`, `cycle-lyrics-source`, `toggle-pinned`, `toggle-expanded`, `hover-changed`).
+- Emits user intents through callbacks such as `toggle-playback`, `select-lyrics-source`, `import-lyrics`, and `timer-action`.
 
 ### 2. Application, Config, Logging & Platform Layer (`src/app.rs`, `src/config.rs`, `src/logging.rs`, `src/platform/`)
 - `src/main.rs` is a thin entrypoint delegating to `app::run()`.
@@ -80,14 +84,12 @@ flowchart LR
 ### 4. Lyrics Pipeline (`src/lyrics/`)
 - Subdivided into modular domain units (`mod.rs`, `parser.rs`, `cache.rs`, `client.rs`), each well under 250 LOC.
 - Runs on an isolated worker thread so network latency never stalls playback polling.
-- Drains queued requests on rapid track skipping or provider changes so only the latest track/source is fetched. Results carry the source identity, preventing an older provider response from replacing the current selection.
+- On rapid track skips and source changes, the lookup worker drains queued requests and starts the latest one. The media worker accepts only results for the current request ID and reports the resolved source to Slint.
 - LRCLIB and NetEase use separate in-memory keys and disk cache directories under `%LOCALAPPDATA%\FidraIsland\cache\lyrics\`, with 14-day positive / 2-day negative TTL.
 - LRCLIB uses exact lookup then search. NetEase searches by title and artist, checks track duration, and tries matching candidates until it finds timestamped LRC. Both share the `OnceLock<ureq::Agent>` and LRC parser.
+- Automatic mode checks an imported file, then LRCLIB and NetEase. Explicit source choices query only that source. The import worker stores validated lyrics for the title and artist captured when the picker opens under `%APPDATA%\FidraIsland\imported-lyrics`.
+- Sanitizes noisy track metadata with cached regexes and parses standard and enhanced LRC timestamps, including `[offset:]` tags.
 
-### 5. Multi-Widget Companion Pipeline (Roadmap)
-- Extensible state architecture accommodating:
-  - `Hydration`: Interval timer triggering a temporary 6-8s dynamic island droplet banner pulse and updating the daily habit ring.
-  - `Prayer Times`: Offline astronomical solar altitude calculation (Kemenag standard) feeding compact pill countdown and adhan alert pop-up.
-  - `Task Checklist`: Compact to-do list with persistent local storage.
-- Sanitizes noisy track titles/artists via pre-compiled `OnceLock<Regex>` rules.
-- Parses standard LRC (`[mm:ss.xx]`), `[offset:+/-ms]`, and enhanced word-synced LRC (`<mm:ss.xx>`), stripping inline tags from display text.
+### 5. Waktu companion page (`src/app/timers.rs`)
+- Focus, break, and custom countdowns share one timer. The stopwatch runs independently.
+- Absolute deadlines and start times are saved atomically in `%APPDATA%\FidraIsland\timers.json` on state changes. Wake and restart derive elapsed time from these timestamps. The UI refresh timer runs only while either clock is active.

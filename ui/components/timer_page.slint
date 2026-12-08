@@ -1,0 +1,135 @@
+import { TimerAction, TimerView } from "types.slint";
+import { UtilityButton } from "utility_button.slint";
+
+export component TimerPage inherits Rectangle {
+    in property <TimerView> value;
+    callback action(TimerAction);
+
+    HorizontalLayout {
+        spacing: 24px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 240px;
+
+            HorizontalLayout {
+                y: 0px;
+                height: 25px;
+                spacing: 5px;
+                alignment: start;
+                UtilityButton {
+                    text: "Fokus · 25 m";
+                    accent: #FBBF24;
+                    selected: root.value.mode == 0;
+                    enabled: !root.value.countdown-running;
+                    clicked => { root.action(TimerAction.focus); }
+                }
+                UtilityButton {
+                    text: "Jeda · 5 m";
+                    accent: #FBBF24;
+                    selected: root.value.mode == 1;
+                    enabled: !root.value.countdown-running;
+                    clicked => { root.action(TimerAction.short-break); }
+                }
+                UtilityButton {
+                    text: "Timer bebas";
+                    accent: #FBBF24;
+                    selected: root.value.mode == 2;
+                    enabled: !root.value.countdown-running;
+                    clicked => { root.action(TimerAction.custom); }
+                }
+            }
+
+            Text {
+                x: 0px;
+                y: 28px;
+                text: root.value.countdown;
+                font-size: 36px;
+                font-weight: 700;
+                color: root.value.countdown-finished ? #FBBF24 : #F8FAFC;
+            }
+
+            if root.value.countdown-finished: Text {
+                x: 120px;
+                y: 45px;
+                text: "Selesai";
+                font-size: 12px;
+                color: #FBBF24;
+            }
+
+            Rectangle {
+                y: 80px;
+                width: parent.width;
+                height: 3px;
+                border-radius: 1.5px;
+                background: #252A36;
+                Rectangle {
+                    width: parent.width * Math.clamp(root.value.countdown-progress, 0.0, 1.0);
+                    height: 100%;
+                    border-radius: 1.5px;
+                    background: #FBBF24;
+                }
+            }
+
+            HorizontalLayout {
+                y: 94px;
+                height: 27px;
+                spacing: 5px;
+                alignment: start;
+                UtilityButton {
+                    width: 72px;
+                    text: root.value.countdown-running ? "Jeda" : "Mulai";
+                    accent: #FBBF24;
+                    selected: true;
+                    clicked => { root.action(TimerAction.toggle-countdown); }
+                }
+                UtilityButton {
+                    text: "Reset";
+                    clicked => { root.action(TimerAction.reset-countdown); }
+                }
+                if root.value.mode == 2: UtilityButton {
+                    text: "−1 m";
+                    enabled: !root.value.countdown-running && root.value.minutes > 1;
+                    clicked => { root.action(TimerAction.less); }
+                }
+                if root.value.mode == 2: UtilityButton {
+                    text: "+1 m";
+                    enabled: !root.value.countdown-running && root.value.minutes < 120;
+                    clicked => { root.action(TimerAction.more); }
+                }
+            }
+        }
+
+        Rectangle {
+            y: 4px;
+            width: 1px;
+            height: parent.height - 12px;
+            background: #252A36;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 175px;
+
+            Text { x: 0px; y: 5px; text: "Stopwatch"; color: #A5B2C6; font-size: 13px; font-weight: 700; }
+            Text { x: 0px; y: 28px; text: root.value.stopwatch; color: #F8FAFC; font-size: 36px; font-weight: 700; }
+
+            HorizontalLayout {
+                y: 94px;
+                height: 27px;
+                spacing: 5px;
+                alignment: start;
+                UtilityButton {
+                    width: 72px;
+                    text: root.value.stopwatch-running ? "Jeda" : "Mulai";
+                    selected: true;
+                    clicked => { root.action(TimerAction.toggle-stopwatch); }
+                }
+                UtilityButton {
+                    text: "Reset";
+                    clicked => { root.action(TimerAction.reset-stopwatch); }
+                }
+            }
+        }
+    }
+}
