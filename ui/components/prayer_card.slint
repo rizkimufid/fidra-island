@@ -4,7 +4,6 @@ import { PrayerRow } from "types.slint";
 
 export component PrayerCard inherits Rectangle {
     in property <string> prayer-name: "Maghrib";
-    in property <string> prayer-countdown: "15m";
     in property <bool> prayer-alert: false;
     in property <string> prayer-location: "DKI Jakarta (WIB)";
     in property <string> prayer-timezone: "Waktu Indonesia Barat";
@@ -13,242 +12,71 @@ export component PrayerCard inherits Rectangle {
     out property <bool> has-hover: relocate-touch.has-hover;
     callback relocate();
 
-    background: transparent;
+    in property <int> remaining;
+    in property <bool> live;
+    private property <int> seconds: root.remaining;
+    changed remaining => { root.seconds = root.remaining; }
+    changed live => { root.seconds = root.remaining; }
+    Timer {
+        running: root.live && root.seconds > 0;
+        interval: 1s;
+        triggered => { root.seconds = Math.max(0, root.seconds - 1); }
+    }
+    in property <float> interval-progress;
+    in property <float> day-progress;
+    private property <float> t: Math.clamp(root.day-progress, 0, 1);
+    pure function pad(n:int) -> string { return n < 10 ? "0" + n : "" + n; }
 
-    VerticalLayout {
-        spacing: 8px;
-
-        // Header Row: City on left, Relocate button + Countdown badge on right
-        HorizontalLayout {
-            height: 22px;
-            alignment: space-between;
-
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-
-                Image {
-                    width: 13px;
-                    height: 13px;
-                    y: (parent.height - self.height) / 2;
-                    source: @image-url("../../assets/icons/moon.svg");
-                    colorize: #10B981;
-                }
-
-                Text {
-                    text: "JADWAL SHOLAT";
-                    font-size: 11px;
-                    font-weight: 800;
-                    color: #E2E8F0;
-                    letter-spacing: 0.5px;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: "•  " + root.prayer-location;
-                    font-size: 10px;
-                    font-weight: 500;
-                    color: #64748B;
-                    max-width: 170px;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: end;
-
-                // Manual Relocate Button (on-demand position refresh)
-                Rectangle {
-                    height: 20px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 10px;
-                    background: root.is-locating
-                        ? #0C4A6E55
-                        : (relocate-touch.has-hover ? #1E293BCC : #12141C99);
-                    border-width: 1px;
-                    border-color: root.is-locating
-                        ? #38BDF888
-                        : (relocate-touch.has-hover ? #475569 : #232733);
-
-                    animate background, border-color {
-                        duration: 150ms;
-                        easing: ease-out;
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 8px;
-                        spacing: 4px;
-                        alignment: center;
-
-                        Image {
-                            width: 10px;
-                            height: 10px;
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("../../assets/icons/locate-fixed.svg");
-                            colorize: root.is-locating
-                                ? #38BDF8
-                                : (relocate-touch.has-hover ? #E2E8F0 : #94A3B8);
-                        }
-
-                        Text {
-                            text: root.is-locating ? "Mencari..." : "Relocate";
-                            font-size: 9px;
-                            font-weight: 700;
-                            color: root.is-locating
-                                ? #7DD3FC
-                                : (relocate-touch.has-hover ? #F8FAFC : #94A3B8);
-                            vertical-alignment: center;
-                        }
-                    }
-
-                    relocate-touch := TouchArea {
-                        width: 100%;
-                        height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => {
-                            if !root.is-locating {
-                                root.relocate();
-                            }
-                        }
-                    }
-                }
-
-                // Countdown Status Pill
-                Rectangle {
-                    height: 20px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 10px;
-                    background: root.prayer-alert ? #451A03 : #064E3B44;
-                    border-width: 1px;
-                    border-color: root.prayer-alert ? #F59E0B : #10B98166;
-
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 5px;
-                        alignment: center;
-
-                        Rectangle {
-                            width: 5px;
-                            height: 5px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 2.5px;
-                            background: root.prayer-alert ? #F59E0B : #10B981;
-                        }
-
-                        Text {
-                            text: root.prayer-name + " dalam " + root.prayer-countdown;
-                            font-size: 10px;
-                            font-weight: 700;
-                            color: root.prayer-alert ? #FDE68A : #6EE7B7;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
+    Rectangle {
+        x: 0px; width: 42%; height: 100%;
+        Text { y: 3px; height: 13px; text: "BERIKUTNYA"; color: #a6b2c7; font-size: 9px; font-weight: 700; }
+        Text { y: 15px; height: 32px; text: root.prayer-name; color: white; font-size: 24px; font-weight: 800; }
+        Text {
+            y: 47px; height: 28px; font-size: 20px; font-weight: 800;
+            color: root.prayer-alert ? #ffc261 : #f2f5fd;
+            text: root.pad(Math.floor(root.seconds / 3600)) + ":" +
+                root.pad(Math.mod(Math.floor(root.seconds / 60),60)) + ":" + root.pad(Math.mod(root.seconds,60));
+        }
+        Rectangle {
+            y: 80px; height: 5px; border-radius: 3px; background: #222329;
+            Rectangle {
+                x: 0px; height: parent.height;
+                width: Math.clamp(root.interval-progress, 0, 1) * parent.width;
+                background: @linear-gradient(90deg,#307be8 0%,#907dff 100%); border-radius: 3px;
             }
         }
-
-        // Prayer Schedule: 6 Symmetrical Equal-Width Cards Row
+        Text { y: 91px; font-size: 10px; color: #b3b6be; text: root.prayer-location; overflow: elide; width: parent.width; height: 15px; }
+        Text {
+            y: 106px; height: 20px; font-size: 10px; font-weight: 700;
+            color: relocate-touch.has-hover ? white : #88bdff;
+            text: root.is-locating ? "Mendeteksi..." : "Deteksi lokasi";
+            relocate-touch := TouchArea { enabled: !root.is-locating; mouse-cursor: pointer; clicked => { root.relocate(); } }
+        }
+    }
+    Rectangle {
+        x: parent.width * 0.46; width: 54%; height: 100%;
+        for i in 39: Rectangle {
+            x: 6px + (parent.width - 12px) * (i / 38) - 1.5px;
+            y: 10px + 44px * Math.pow(2 * i / 38 - 1,2);
+            width: 3px; height: 3px; border-radius: 1.5px;
+            background: i / 38 <= root.t ? #699afa : #42444b;
+        }
+        Rectangle {
+            x: 6px + (parent.width - 12px) * root.t - 14px;
+            y: 10px + 44px * Math.pow(2 * root.t - 1,2) - 14px;
+            width: 30px; height: 30px;
+            background: @radial-gradient(circle,#ffd77990 0%,transparent 72%);
+            Rectangle { width: 10px; height: 10px; border-radius: 5px; background: #ffe4a9; }
+        }
         HorizontalLayout {
-            height: 66px;
-            spacing: 6px;
-
-            for item in root.schedule: Rectangle {
-                min-width: 0px;
-                preferred-width: 0px;
-                horizontal-stretch: 1;
-                border-radius: 10px;
-                background: item.is-next ? @linear-gradient(180deg, #10B9812A 0%, #064E3B18 100%) : #12141C80;
-                border-width: 1px;
-                border-color: item.is-next ? #10B981 : #232733;
-
-                animate background, border-color {
-                    duration: 180ms;
-                    easing: ease-out;
-                }
-
-                VerticalLayout {
-                    padding-top: 6px;
-                    padding-bottom: 6px;
-                    alignment: space-between;
-
-                    Text {
-                        text: item.name;
-                        font-size: 10px;
-                        font-weight: 700;
-                        color: item.is-next ? #34D399 : #94A3B8;
-                        horizontal-alignment: center;
-                        overflow: elide;
-                    }
-
-                    Text {
-                        text: item.time-str;
-                        font-size: 14.5px;
-                        font-weight: 800;
-                        color: item.is-next ? #FFFFFF : #E2E8F0;
-                        horizontal-alignment: center;
-                    }
-
-                    HorizontalLayout {
-                        alignment: center;
-                        height: 11px;
-
-                        if item.is-next: Rectangle {
-                            height: 11px;
-                            border-radius: 5.5px;
-                            background: #10B98133;
-                            border-width: 0.5px;
-                            border-color: #10B98188;
-
-                            HorizontalLayout {
-                                padding-left: 4px;
-                                padding-right: 4px;
-
-                                Text {
-                                    text: "NEXT";
-                                    font-size: 7px;
-                                    font-weight: 800;
-                                    color: #34D399;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-
-                        if !item.is-next: Rectangle {
-                            width: 3px;
-                            height: 3px;
-                            border-radius: 1.5px;
-                            background: #334155;
-                            y: (parent.height - self.height) / 2;
-                        }
-                    }
-                }
+            y: 65px; height: 40px; spacing: 1px;
+            for row in root.schedule: Rectangle {
+                horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                border-radius: 7px; background: row.is-next ? #162337 : transparent;
+                Text { y: 5px; height: 14px; text: row.name; font-size: 8px; color: row.is-next ? white : #b1b5bf; horizontal-alignment: center; }
+                Text { y: 19px; height: 14px; text: row.time-str; font-size: 9px; font-weight: 700; color: row.is-next ? #9fcaff : #e1e2e6; horizontal-alignment: center; }
             }
         }
-
-        // Footer: Method & Timezone Information
-        HorizontalLayout {
-            height: 14px;
-            alignment: space-between;
-
-            Text {
-                text: "Kemenag RI • Subuh 20°, Isya 18°, Ihtiyat +2m";
-                font-size: 9px;
-                font-weight: 500;
-                color: #64748B;
-                vertical-alignment: center;
-            }
-
-            Text {
-                text: root.prayer-timezone;
-                font-size: 9px;
-                font-weight: 500;
-                color: #64748B;
-                vertical-alignment: center;
-            }
-        }
+        Text { y: 109px; height: 15px; font-size: 9px; text: root.prayer-timezone; color: #9ca4ad; horizontal-alignment: center; }
     }
 }

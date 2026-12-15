@@ -5,6 +5,9 @@ import { EqualizerMini } from "equalizer.slint";
 import { NotificationBanner } from "notification_banner.slint";
 
 export component CompactLayer inherits Rectangle {
+    in property <bool> clock-only;
+    in property <bool> hide-ring;
+    in property <string> hud;
     in property <bool> is-expanded: false;
     in property <bool> is-tucked: false;
     in property <bool> show-lyrics: false;
@@ -46,13 +49,31 @@ export component CompactLayer inherits Rectangle {
         clicked => { root.toggle-expanded(); }
     }
 
+    if root.hud != "": Text {
+        text: root.hud; color: white; font-size: 13px; font-weight: 700;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.clock-only && root.hud == "" && !root.show-lyrics && !root.notification-active && !root.is-tucked: Rectangle {
+        if !root.hide-ring: BatteryRing {
+            x: 11px; y: (parent.height - self.height) / 2;
+            progress: Math.clamp(root.battery-level, 0, 1);
+            is-charging: root.is-charging;
+            arc-path: root.battery-arc-path;
+        }
+        Text {
+            text: root.current-time-str;
+            font-size: 14px; font-weight: 800; color: #fff;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+
     // Compact Pill & Lyrics Content (always mounted for smooth crossfade & bezel glide)
     pill-content := Rectangle {
         x: (parent.width - self.width) / 2;
         y: root.is-tucked ? -10px : (root.is-expanded ? 6px : 0px);
         width: Math.max(parent.width, 280px);
         height: 38px;
-        opacity: root.is-tucked ? 0.0 : 1.0;
+        opacity: root.is-tucked || root.hud != "" || (root.clock-only && !root.show-lyrics && !root.notification-active) ? 0.0 : 1.0;
         visible: self.opacity > 0.01;
 
         animate opacity, y {
@@ -178,9 +199,9 @@ export component CompactLayer inherits Rectangle {
                             vertical-alignment: center;
                         }
 
-                        BatteryRing {
+                        if !root.hide-ring: BatteryRing {
                             y: (parent.height - self.height) / 2;
-                            progress: root.battery-level;
+                            progress: Math.clamp(root.battery-level, 0, 1);
                             is-charging: root.is-charging;
                             arc-path: root.battery-arc-path;
                         }

@@ -1,0 +1,153 @@
+import { ListView, TextEdit } from "std-widgets.slint";
+import { DailyDrink } from "daily.slint";
+import { UtilityButton } from "utility_button.slint";
+
+export component ProductivityPage inherits Rectangle {
+    in property <int> page;
+    in property <string> today;
+    in property <string> status;
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <string> notes;
+    in property <int> water-total;
+    in property <int> water-goal;
+    in property <bool> reminder;
+    in property <[DailyDrink]> water-history;
+    out property <bool> editing: root.page == 5 && root.note-editing;
+    private property <bool> note-editing;
+    private property <string> draft: root.notes;
+    callback save-note(string) -> bool;
+    callback drink(int) -> bool;
+    callback set-goal(int) -> bool;
+    callback toggle-reminder() -> bool;
+
+    changed notes => {
+        if !root.busy {
+            root.draft = root.notes;
+            if root.status == "Tersimpan" { root.note-editing = false; }
+        }
+    }
+    changed busy => {
+        if !root.busy && root.status == "Tersimpan" {
+            root.draft = root.notes;
+            root.note-editing = false;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            visible: root.page == 5;
+            height: root.page == 5 ? 24px : 0px; spacing: 8px;
+            Text {
+                text: root.page == 5 ? "Catatan" : "Air minum";
+                color: white; font-size: 15px; font-weight: 700;
+                vertical-alignment: center; horizontal-stretch: 1;
+            }
+            Text { text: root.today; color: #a4b3c6; font-size: 11px; vertical-alignment: center; }
+        }
+        Rectangle {
+            vertical-stretch: root.page == 5 ? 1 : 0;
+            visible: root.page == 5;
+            background: #11141bdd;
+            border-color: #343b49; border-width: 1px; border-radius: 9px;
+            TextEdit {
+                x: 8px; y: 6px; width: parent.width - 16px; height: parent.height - 12px;
+                text <=> root.draft;
+                enabled: root.note-editing && !root.busy && root.ready;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalLayout {
+            visible: root.page == 5; height: root.page == 5 ? 28px : 0px; spacing: 6px;
+            Text {
+                text: root.note-editing ? "Catatan tersimpan di perangkat ini" : "Catatan hanya tersimpan di perangkat ini";
+                color: #a4b3c6; font-size: 10px; vertical-alignment: center; horizontal-stretch: 1;
+            }
+            UtilityButton {
+                text: root.note-editing ? "Batal" : "Edit";
+                enabled: !root.busy && root.ready;
+                clicked => {
+                    if root.note-editing { root.draft = root.notes; }
+                    root.note-editing = !root.note-editing;
+                }
+            }
+            UtilityButton {
+                text: root.busy ? "Menyimpan..." : "Simpan";
+                selected: true;
+                enabled: root.note-editing && !root.busy && root.ready && root.draft != root.notes;
+                clicked => { root.save-note(root.draft); }
+            }
+        }
+        Rectangle {
+            visible: root.page == 6;
+            vertical-stretch: root.page == 6 ? 1 : 0;
+            background: #11141bdd;
+            border-color: #343b49; border-width: 1px; border-radius: 9px;
+            VerticalLayout {
+                padding: 4px; spacing: 3px;
+                HorizontalLayout {
+                    height: 22px;
+                    Text {
+                        text: "\{root.water-total} / \{root.water-goal} ml";
+                        color: #7dd3fc; font-size: 17px; font-weight: 700;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    UtilityButton {
+                        text: root.reminder ? "Pengingat aktif" : "Pengingat mati";
+                        selected: root.reminder; enabled: root.ready && !root.busy;
+                        clicked => { root.toggle-reminder(); }
+                    }
+                }
+                Rectangle {
+                    height: 4px; border-radius: 2px; background: #343946;
+                    Rectangle {
+                        height: parent.height;
+                        width: parent.width * Math.clamp(root.water-total / Math.max(1, root.water-goal), 0.0, 1.0);
+                        border-radius: 3px; background: #38bdf8;
+                    }
+                }
+                HorizontalLayout {
+                    height: 24px; spacing: 6px;
+                    for amount in [150,250,500]: UtilityButton {
+                        text: "+\{amount} ml"; selected: true;
+                        enabled: root.ready && !root.busy;
+                        clicked => { root.drink(amount); }
+                    }
+                    UtilityButton {
+                        text: "Batalkan terakhir";
+                        enabled: root.ready && !root.busy && root.water-total > 0;
+                        clicked => { root.drink(0); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 22px; spacing: 6px;
+                    Text {
+                        text: root.status != "" ? root.status : "Target";
+                        color: #a4b3c6; font-size: 9px; overflow: elide;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    UtilityButton { text: "−250 ml"; enabled: root.ready && !root.busy && root.water-goal > 250; clicked => { root.set-goal(root.water-goal - 250); } }
+                    UtilityButton { text: "+250 ml"; enabled: root.ready && !root.busy && root.water-goal < 10000; clicked => { root.set-goal(root.water-goal + 250); } }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for day in root.water-history: HorizontalLayout {
+                        height: 18px;
+                        Text { text: day.date; color: #a4b3c6; font-size: 10px; horizontal-stretch: 1; vertical-alignment: center; }
+                        Text { text: "\{day.total} ml"; color: #d6e2f2; font-size: 10px; vertical-alignment: center; }
+                    }
+                }
+                Text {
+                    height: 12px; text: root.status; color: #9bcaff;
+                    font-size: 9px; overflow: elide; vertical-alignment: center;
+                }
+            }
+        }
+        Text {
+            visible: root.page == 5;
+            height: root.page == 5 ? 16px : 0px; text: root.status; color: #9bcaff;
+            font-size: 10px; overflow: elide; vertical-alignment: center;
+        }
+    }
+}

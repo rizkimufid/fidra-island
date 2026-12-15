@@ -1,0 +1,113 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { DailyTask } from "daily.slint";
+import { UtilityButton } from "utility_button.slint";
+
+export component AgendaPage inherits Rectangle {
+    in property <[DailyTask]> tasks;
+    in property <string> today;
+    in property <string> status;
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <int> saved;
+    out property <bool> editing: root.editor || root.busy;
+    private property <bool> editor;
+    private property <string> title;
+    private property <string> due;
+    callback add(string,string) -> bool;
+    callback change(int,bool);
+    changed saved => {
+        root.title = "";
+        root.due = "";
+        root.editor = false;
+    }
+    function submit() {
+        if root.ready && !root.busy { root.add(root.title,root.due); }
+    }
+
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            height: 24px; spacing: 8px;
+            Text {
+                text: root.editor ? "Tugas baru" : "Agenda";
+                color: white; font-size: 15px; font-weight: 700;
+                vertical-alignment: center; horizontal-stretch: 1;
+            }
+            Text {
+                text: root.today; color: #a4b3c6; font-size: 11px;
+                vertical-alignment: center;
+            }
+            UtilityButton {
+                text: root.editor ? "Kembali" : "Tambah tugas";
+                selected: !root.editor; enabled: root.ready && !root.busy;
+                clicked => { root.editor = !root.editor; }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            visible: !root.editor;
+            if root.tasks.length == 0: Text {
+                text: root.ready ? "Belum ada tugas. Tambahkan tugas pertamamu." : "Memuat agenda...";
+                color: #a4b3c6; font-size: 12px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            ListView {
+                for task in root.tasks: Rectangle {
+                    height: 34px;
+                    HorizontalLayout {
+                        spacing: 6px; padding-top: 3px; padding-bottom: 3px;
+                        Text {
+                            text: task.title; color: task.done ? #8492a5 : #eef3fa;
+                            font-size: 12px; overflow: elide; vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: task.date == root.today ? "Hari ini" : task.date;
+                            color: #99aac0; font-size: 10px; vertical-alignment: center;
+                            width: 76px;
+                        }
+                        UtilityButton {
+                            text: task.done ? "Buka lagi" : "Selesai";
+                            enabled: root.ready && !root.busy;
+                            clicked => { root.change(task.id,false); }
+                        }
+                        UtilityButton {
+                            text: "Hapus"; enabled: root.ready && !root.busy;
+                            clicked => { root.change(task.id,true); }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            visible: root.editor; spacing: 4px;
+            LineEdit {
+                text <=> root.title;
+                enabled: !root.busy;
+                placeholder-text: "Judul tugas";
+                accepted => { root.submit(); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    text <=> root.due; enabled: !root.busy;
+                    placeholder-text: "YYYY-MM-DD, kosong untuk hari ini";
+                    accepted => { root.submit(); }
+                }
+                UtilityButton {
+                    text: "Hari ini"; enabled: !root.busy;
+                    clicked => { root.due = root.today; }
+                }
+                UtilityButton {
+                    text: root.busy ? "Menyimpan..." : "Simpan"; selected: true;
+                    enabled: root.ready && !root.busy && root.title != "";
+                    clicked => { root.submit(); }
+                }
+            }
+        }
+        Text {
+            height: 16px; text: root.status; color: #9bcaff;
+            font-size: 10px; overflow: elide; vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,63 @@
+import { Button, Slider } from "std-widgets.slint";
+
+export component StatusBar inherits Window {
+    title: "Fidra Island · Top Bar";
+    no-frame: true; always-on-top: true; background: transparent;
+    width: 278px; height: 34px;
+    pure callback read(int) -> string;
+    callback open();
+    Rectangle {
+        background: touch.has-hover ? #25272cf8 : #070709f2;
+        border-radius: 14px;
+        HorizontalLayout {
+            padding-left: 14px; padding-right: 14px; spacing: 10px;
+            for i in [0,1,2]: Text {
+                text: root.read(i); vertical-alignment: center; font-size: 12px;
+                font-weight: 700; color: i == 1 ? #9ad9ff : #eeeef3;
+                overflow: elide; horizontal-stretch: i == 1 ? 1 : 0;
+            }
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    }
+}
+
+export component ControlCenter inherits Window {
+    title: "Pusat kontrol Fidra";
+    background: #17171b; width: 410px; height: 355px;
+    default-font-family: "Plus Jakarta Sans";
+    pure callback read(int) -> string;
+    pure callback volume() -> float;
+    pure callback enabled(int) -> bool;
+    callback action(int);
+    callback change-volume(float);
+    VerticalLayout {
+        padding: 22px; spacing: 12px;
+        HorizontalLayout {
+            height: 35px;
+            Text { text: root.read(0); color: white; font-weight: 800; font-size: 26px; }
+            Text { text: "Baterai  " + root.read(2); color: #a6e4bd; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+        Text { text: root.read(1); color: #cfdbf0; font-size: 14px; height: 25px; overflow: elide; }
+        HorizontalLayout {
+            height: 38px; spacing: 8px;
+            for label[i] in ["Sebelumnya", root.enabled(0) ? "Jeda" : "Putar", "Berikutnya"]: Button {
+                text: label; primary: i == 1; clicked => { root.action(i); }
+            }
+        }
+        HorizontalLayout {
+            height: 36px; spacing: 10px;
+            Slider { minimum: 0; maximum: 100; value: Math.clamp(root.volume(),0,1)*100; changed(v) => { root.change-volume(v/100); } }
+            Button { text: root.enabled(1) ? "Bunyikan" : "Bisukan"; clicked => { root.action(3); } }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Mode senyap"; primary: root.enabled(2); clicked => { root.action(4); } }
+            Button { text: "Melayang"; primary: root.enabled(3); clicked => { root.action(5); } }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Top Bar"; primary: root.enabled(4); clicked => { root.action(6); } }
+            Button { text: "Pengaturan"; clicked => { root.action(7); } }
+        }
+    }
+}

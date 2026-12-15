@@ -6,7 +6,7 @@
 //! - [`workspace`]: Event-driven Win32 hook tracking maximized/fullscreen foreground windows.
 
 mod file_picker;
-pub use file_picker::pick_lrc_file;
+pub use file_picker::{pick_file, pick_lrc_file};
 pub mod hit_test;
 pub mod tray;
 pub mod workspace;
@@ -43,6 +43,19 @@ use windows_sys::Win32::{
 };
 
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
+
+/// Keeps the debug overlay discoverable by accessibility tools and developers.
+pub(super) fn accessibility_test_window() -> bool {
+    cfg!(all(debug_assertions, feature = "ui-test-profile"))
+}
+
+fn overlay_extended_style(style: isize) -> isize {
+    if accessibility_test_window() {
+        (style | WS_EX_APPWINDOW as isize | WS_EX_LAYERED as isize) & !(WS_EX_TOOLWINDOW as isize)
+    } else {
+        (style | WS_EX_TOOLWINDOW as isize | WS_EX_LAYERED as isize) & !(WS_EX_APPWINDOW as isize)
+    }
+}
 
 /// RAII guard that initializes Windows COM MTA and cleanly uninitializes it on drop.
 pub struct ComGuard {
@@ -247,9 +260,7 @@ pub fn try_init_overlay(
 
     unsafe {
         ShowWindow(hwnd, SW_HIDE);
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let ex_style = (ex_style | WS_EX_TOOLWINDOW as isize | WS_EX_LAYERED as isize)
-            & !(WS_EX_APPWINDOW as isize);
+        let ex_style = overlay_extended_style(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style);
         SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
         SetWindowPos(
@@ -269,7 +280,14 @@ pub fn try_init_overlay(
             GWLP_WNDPROC,
             hit_test::window_proc as *const () as isize,
         );
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        ShowWindow(
+            hwnd,
+            if accessibility_test_window() {
+                SW_SHOWNORMAL
+            } else {
+                SW_SHOWNOACTIVATE
+            },
+        );
 
         hit_test::register_mouse_input_sink(hwnd);
         hit_test::sync_cursor_passthrough(hwnd, true);
@@ -302,4 +320,19 @@ pub fn remove_tray_icon() {
     unsafe {
         tray::remove_tray_icon(raw as HWND);
     }
+}
+
+/// Windows status snapshots sampled by the worker only when indicators are enabled.
+pub fn indicators() -> (bool, bool, u32, bool) {
+    use windows_sys::Win32::{
+        Networking::WinInet::InternetGetConnectedState,
+        UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL},
+    };
+    let mut flags = 0;
+    (
+        unsafe { InternetGetConnectedState(&mut flags, 0) != 0 },
+        unsafe { GetKeyState(VK_CAPITAL as i32) & 1 != 0 },
+        hit_test::BRIGHTNESS.load(Ordering::Relaxed),
+        hit_test::DEVICES.swap(false, Ordering::Relaxed),
+    )
 }

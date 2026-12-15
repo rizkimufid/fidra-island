@@ -8,9 +8,25 @@ Fidra Island uses dedicated workers for media, lyrics, tray actions, and optiona
 flowchart LR
     subgraph UI["Main Thread (Slint Event Loop + Win32 WndProc)"]
         SlintUI["MainWindow (ui/main.slint)"]
+        Panel["Preferences"]
+        Views["Notch activities, Shelf, Control Center and Widget Settings"]
+        Bar["Top Bar and independent widgets"]
+        SlintUI --> Panel --> Views
+        SlintUI --> Bar
         HitTest["Win32 Layered Passthrough<br/>(WS_EX_TRANSPARENT + WM_INPUT + WM_NCHITTEST)"]
         Timers["UI timers<br/>(equalizer, system status, hover, Waktu)"]
     end
+
+    Panel --> Writer["Ordered JSON writer"]
+    Views --> Writer
+    SlintUI <--> Journal["Daily worker and daily.json"]
+    SlintUI <--> ShelfState["Notch ShelfState"]
+    ShelfState --> ShelfWorker["Notch shelf worker"]
+    ShelfWorker --> ShelfState
+    Views <--> ShelfState
+    Views <--> Session["Explicit LAN, camera or dictation sessions"]
+    Views <--> Sources["Optional weather, photo and Dock discovery jobs"]
+    Journal --> Bar
 
     subgraph Media["Media Worker Thread"]
         Controller["MediaController<br/>(Windows GSMTC)"]
@@ -57,8 +73,15 @@ flowchart LR
 - Unified morphing wrapper (`island-wrapper`) combining the obsidian `island` body and synchronized left/right tangential ear flares (`14px` each).
 - Persistent Compact and Expanded layers controlled via opacity and layout animations.
 - Emits user intents through callbacks such as `toggle-playback`, `select-lyrics-source`, `import-lyrics`, and `timer-action`.
+- The carousel hosts Media, Prayer, Notifications, Timer, Agenda, Notes, Water, Shelf, Control Center, Widget settings and Dock settings. Stable page IDs are `0` through `10`; Notes and Water use the daily journal worker, Shelf uses a command-driven worker exposed through `ShelfState`, while `WidgetState` and `DockState` configure their independent desktop windows.
 
-### 2. Application, Config, Logging & Platform Layer (`src/app.rs`, `src/config.rs`, `src/logging.rs`, `src/platform/`)
+### Companion windows
+
+The event loop owns desktop companion handles. Callbacks back to the main window use weak references. Widgets share Slint properties instead of opening extra GSMTC sessions. The optional Top Bar opens the control center, which forwards transport and audio actions to the existing media worker. Volume reads run when a volume UI is open or indicators are enabled. Quiet mode suppresses transient banners, timer and hydration sounds, and new adhan playback.
+
+Preferences, timer state, Dock settings and widget layouts use an ordered writer flushed on event loop exit. Dock settings are edited from notch page ID `10` through shared `DockState`; the launcher remains an independent window. The daily worker owns its journal, wakes on commands, local day changes and enabled reminders, and drains pending commands on shutdown. The notch Shelf worker blocks on commands while clipboard history is disabled; its clipboard reader runs only after explicit opt-in. Transfer and camera/dictation controls live in the notch; network sessions and device workers start only on explicit requests and stop when the user leaves the activity. Desktop widgets and the Dock remain independent windows. See [ADR 0014](../adr/0014-notch-first-activities.md).
+
+### 2. Application, Config, Logging & Platform Layer (`src/app/mod.rs`, `src/config.rs`, `src/logging.rs`, `src/platform/`)
 - `src/main.rs` is a thin entrypoint delegating to `app::run()`.
 - `src/app.rs` owns the Slint event loop, UI timers, zero-CPU blocking tray action dispatcher, and thread-safe bridges (`mpsc` channels, `Arc<Mutex<LyricContext>>`, atomics).
 - `src/config.rs` atomically loads/saves user preferences, including notification enablement and opt-in message previews, in `%APPDATA%\FidraIsland\config.json`.

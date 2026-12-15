@@ -10,6 +10,7 @@ export component IslandHeader inherits HorizontalLayout {
     in property <bool> media-settings-open;
     in property <bool> lyrics-settings-open;
     out property <bool> has-hover: toolbar.has-hover;
+    callback desktop();
     callback toggle-lyrics();
     callback toggle-romanize();
     callback open-lyrics-sources();
@@ -38,13 +39,22 @@ export component IslandHeader inherits HorizontalLayout {
             overflow: elide;
             text: root.lyrics-settings-open ? "SUMBER LIRIK" : root.media-settings-open ? "SUMBER AUDIO"
                 : root.active-page == 1 ? "JADWAL SHOLAT" : root.active-page == 2 ? "NOTIFIKASI"
-                : root.active-page == 3 ? "WAKTU" : "FIDRA ISLAND";
+                : root.active-page == 4 ? "AGENDA" : root.active-page == 3 ? "WAKTU" : "FIDRA ISLAND";
             font-size: 10px;
             font-weight: 800;
             color: #64748B;
             letter-spacing: 0.8px;
             vertical-alignment: center;
         }
+    }
+
+    Rectangle {
+        width: 52px;
+        height: 22px;
+        border-radius: 11px;
+        background: settings.has-hover ? #294367 : #17191d;
+        Text { text: "Fitur"; color: #e2e8f0; font-weight: 700; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+        settings := TouchArea { mouse-cursor: pointer; clicked => { root.desktop(); } }
     }
 
     toolbar := TopToolbar {

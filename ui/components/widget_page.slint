@@ -1,0 +1,77 @@
+import { UtilityButton } from "utility_button.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
+
+export global WidgetState {
+    in property <[string]> names;
+    in property <[bool]> active;
+    in-out property <int> selected;
+    in property <bool> locked;
+    in property <bool> pinned;
+    in property <bool> large;
+    in property <bool> light;
+    in property <int> strength;
+    in-out property <string> source;
+    in property <string> status;
+    in property <bool> ready;
+    callback select(int);
+    callback edit(string);
+    callback toggle(int);
+}
+
+export component WidgetSettingsPanel inherits Rectangle {
+    background: #11141bdd;
+    border-color: #343b49;
+    border-width: 1px;
+    border-radius: 10px;
+    VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            height: 22px; spacing: 8px;
+            Text { text: "Widget desktop"; color: white; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "Pilih, tampilkan, lalu atur dari sini"; color: #a0a7b7; font-size: 10px; horizontal-stretch: 1; vertical-alignment: center; }
+            Text { text: WidgetState.status; color: #f1bf88; font-size: 10px; overflow: elide; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            spacing: 8px; vertical-stretch: 1;
+            Rectangle {
+                width: 228px; clip: true; border-radius: 8px; background: #0b0d10;
+                ListView {
+                    for name[i] in WidgetState.names: Rectangle {
+                        height: 26px;
+                        background: WidgetState.selected == i ? #264a6c : #191c21;
+                        HorizontalLayout {
+                            padding-left: 5px; padding-right: 4px; spacing: 4px;
+                            UtilityButton { text: name; selected: WidgetState.selected == i; enabled: WidgetState.ready; clicked => { WidgetState.select(i); } }
+                            UtilityButton { text: WidgetState.active[i] ? "Sembunyi" : "Tampilkan"; selected: WidgetState.active[i]; enabled: WidgetState.ready; clicked => { WidgetState.toggle(i); } }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                vertical-stretch: 1; border-radius: 8px; background: #191c21;
+                VerticalLayout {
+                    padding: 7px; spacing: 5px;
+                    Text { text: WidgetState.names.length > WidgetState.selected ? WidgetState.names[WidgetState.selected] : "Memuat widget…"; color: white; font-size: 13px; font-weight: 700; height: 18px; }
+                    HorizontalLayout {
+                        UtilityButton { text: "Kunci"; selected: WidgetState.locked; enabled: WidgetState.ready; clicked => { WidgetState.edit("lock"); } }
+                        UtilityButton { text: "Di atas"; selected: WidgetState.pinned; enabled: WidgetState.ready; clicked => { WidgetState.edit("pin"); } }
+                        UtilityButton { text: WidgetState.large ? "Kecilkan" : "Besarkan"; selected: WidgetState.large; enabled: WidgetState.ready; clicked => { WidgetState.edit("size"); } }
+                    }
+                    HorizontalLayout {
+                        UtilityButton { text: WidgetState.light ? "Gelap" : "Terang"; selected: WidgetState.light; enabled: WidgetState.ready; clicked => { WidgetState.edit("theme"); } }
+                        UtilityButton { text: "Opasitas " + WidgetState.strength + "%"; enabled: WidgetState.ready; clicked => { WidgetState.edit("opacity"); } }
+                        UtilityButton { text: "Reset"; enabled: WidgetState.ready; clicked => { WidgetState.edit("reset"); } }
+                    }
+                    if WidgetState.selected == 6 || WidgetState.selected == 7: HorizontalLayout {
+                        LineEdit { text <=> WidgetState.source; placeholder-text: WidgetState.selected == 6 ? "Lintang, bujur" : "Path gambar PNG/JPEG"; }
+                        UtilityButton { text: "Terapkan"; enabled: WidgetState.ready; clicked => { WidgetState.edit("source"); } }
+                    }
+                    if WidgetState.selected != 6 && WidgetState.selected != 7: Text {
+                        text: WidgetState.locked ? "Posisi widget terkunci." : "Seret widget di desktop untuk memindahkannya.";
+                        color: #a9b7cd; font-size: 10px; vertical-stretch: 1; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10,6 +10,10 @@ use super::{
 /// Snapshot of dynamic island layout state used for hit-testing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HitTestState {
+    /// Detached rounded pill with no ear flares.
+    pub floating: bool,
+    /// Keep the wide status layout even while idle.
+    pub detailed: bool,
     /// Whether the island is currently expanded.
     pub is_expanded: bool,
     /// Whether the pointer is currently hovering the island.
@@ -39,7 +43,8 @@ pub struct HitTestState {
 impl HitTestState {
     /// Returns `true` when the island should shrink into the top-edge micro-sliver.
     pub fn is_tucked(self) -> bool {
-        !self.is_expanded
+        !self.floating
+            && !self.is_expanded
             && self.is_window_maximized
             && !self.lyrics_enabled
             && !self.prayer_alert
@@ -69,7 +74,9 @@ fn curve_x_at_y(y: f32, x: [f32; 4], ys: [f32; 4]) -> f32 {
 /// silhouette. The two side curves match the endpoints of `NotchShell` in Slint.
 pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTestState) -> bool {
     let (island_w, island_h, flare_w, radius) = if state.is_expanded {
-        let w = if state.expanded_page != 0 || state.lyrics_enabled || state.media_settings_open {
+        let w = if state.expanded_page == 1 {
+            super::PRAYER_WIDTH
+        } else if state.expanded_page != 0 || state.lyrics_enabled || state.media_settings_open {
             EXPANDED_LYRICS_WIDTH
         } else {
             EXPANDED_WIDTH
@@ -97,6 +104,8 @@ pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTest
                 COMPACT_LYRIC_MIN_WIDTH as i32,
                 COMPACT_LYRIC_MAX_WIDTH as i32,
             )
+        } else if !state.detailed {
+            super::CLOCK_WIDTH
         } else if state.is_hovered {
             COMPACT_HOVER_WIDTH
         } else {
@@ -105,6 +114,19 @@ pub fn is_point_in_island_contour(logical_x: i32, logical_y: i32, state: HitTest
         (w, COMPACT_HEIGHT, EAR_FLARE_WIDTH, COMPACT_CORNER_RADIUS)
     };
 
+    let island_w = if !state.is_tucked() && state.current_island_width > 0 {
+        state.current_island_width
+    } else {
+        island_w
+    };
+    if state.floating {
+        let y = logical_y - super::FLOATING_GAP;
+        let x = (logical_x - WINDOW_WIDTH / 2).abs();
+        let r = radius.min(island_h / 2);
+        let dx = (x - (island_w / 2 - r)).max(0);
+        let dy = (r - y.min(island_h - y)).max(0);
+        return dx * dx + dy * dy <= r * r;
+    }
     if logical_y < 0 || logical_y > island_h {
         return false;
     }
@@ -160,6 +182,8 @@ mod tests {
 
     fn compact_state() -> HitTestState {
         HitTestState {
+            floating: false,
+            detailed: true,
             is_expanded: false,
             is_hovered: false,
             show_lyrics: false,
@@ -173,6 +197,22 @@ mod tests {
             current_island_width: 0,
             current_island_height: 0,
         }
+    }
+
+    #[test]
+    fn detached_clock_excludes_the_gap_and_corners() {
+        let s = HitTestState {
+            floating: true,
+            detailed: false,
+            is_window_maximized: true,
+            ..compact_state()
+        };
+        assert!(!s.is_tucked());
+        assert!(!is_point_in_island_contour(340, 9, s));
+        assert!(!is_point_in_island_contour(246, 10, s));
+        assert!(is_point_in_island_contour(340, 10, s));
+        assert!(is_point_in_island_contour(247, 29, s));
+        assert!(!is_point_in_island_contour(245, 29, s));
     }
 
     #[test]
@@ -279,7 +319,8 @@ mod tests {
             expanded_page: 1,
             ..compact_state()
         };
-        assert!(is_point_in_island_contour(60, 100, prayer_page));
+        assert!(!is_point_in_island_contour(60, 100, prayer_page));
+        assert!(is_point_in_island_contour(117, 100, prayer_page));
         assert!(!is_point_in_island_contour(340, 185, prayer_page));
         let notification_page = HitTestState {
             is_expanded: true,

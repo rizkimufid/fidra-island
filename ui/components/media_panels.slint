@@ -1,0 +1,55 @@
+import { MediaSourceRow } from "types.slint";
+import { SourcePicker } from "source_picker.slint";
+import { LyricsSourcePicker } from "lyrics_source_picker.slint";
+import { SettingsLayer } from "settings_layer.slint";
+
+export component MediaPanels inherits Rectangle {
+    in property <bool> media-settings-open;
+    in property <bool> lyrics-settings-open;
+    in property <[MediaSourceRow]> media-sources;
+    in property <int> selected-source-id;
+    in property <float> volume-level;
+    in property <bool> volume-muted;
+    in property <int> lyrics-source;
+    in property <int> resolved-lyrics-source;
+    in property <bool> lyrics-import-busy;
+    in property <string> lyrics-import-message;
+    in property <string> track-title;
+    callback select-media-source(int);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback select-lyrics-source(int);
+    callback import-lyrics();
+    callback close();
+    SettingsLayer {
+        width: 100%; height: 100%;
+        open: root.media-settings-open;
+        SourcePicker {
+            width: 100%; height: 100%;
+            sources: root.media-sources;
+            selected-id: root.selected-source-id;
+            volume-level: root.volume-level;
+            volume-muted: root.volume-muted;
+            select-source(id) => { root.select-media-source(id); root.close(); }
+            set-volume(value) => { root.set-volume(value); }
+            toggle-mute => { root.toggle-mute(); }
+            close => { root.close(); }
+        }
+    }
+    SettingsLayer {
+        width: 100%; height: 100%;
+        open: root.lyrics-settings-open;
+        LyricsSourcePicker {
+            width: 100%; height: 100%;
+            selected: root.lyrics-source;
+            resolved: root.resolved-lyrics-source;
+            importing: root.lyrics-import-busy;
+            import-message: root.lyrics-import-message;
+            track: root.track-title;
+            has-track: root.track-title != "" && root.track-title != "No Media Playing";
+            select(source) => { root.select-lyrics-source(source); }
+            import-lrc => { root.import-lyrics(); }
+            close => { root.close(); }
+        }
+    }
+}

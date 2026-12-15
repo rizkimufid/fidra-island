@@ -6,7 +6,19 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 
 ## 1. Dimensional Geometry (Logical Pixels)
 
-| Element | Tucked Sliver | Compact (Resting) | Compact (Hover) | Compact (Lyrics) | Expanded (Player) | Expanded (2-Col Lyrics) |
+The default idle clock is 188 × 38 with a 14px bold label and optional 16px battery ring. Playback and prayer alerts restore detailed status. Floating mode replaces the ears with a rounded black pill offset 10px below the top edge. It disables auto-tuck. System indicators temporarily use 290 × 38 for 1.8 seconds. The prayer page uses 448 × 184 with an interval bar and a stylized daily arc. Its visible countdown ticks once per second between five-second status updates. Reduced motion removes the main width, height and page transitions.
+
+Agenda, Catatan and Air Minum use the 610 × 184 expanded content viewport within the fixed 680 × 220 root. Notes are read-only until Edit is pressed; editing pins interaction open, and Save keeps the draft until the journal worker confirms a successful write. Air Minum presents the daily total, a clamped progress bar, quick-add and undo actions, goal adjustment, reminder toggle and scrollable history without a companion window.
+
+The eleven carousel destinations use stable IDs: Media `0`, Prayer `1`, Notifications `2`, Timer `3`, Agenda `4`, Notes `5`, Water `6`, Shelf `7`, Control Center `8`, Widget settings `9`, and Dock `10`. The feature menu wraps four cards per row across up to three rows. Settings can reorder all pages and hide any except music. The active mark is 23 × 5 and inactive dots are 5 × 5. Side arrows and scrolling use the same ordered list. Clicking Fidra opens the 710 × 530 preferences window. See the [visual audit](aya-audit.md) for representative screenshots.
+
+Agenda, Notes, Water and Shelf use the same 610 × 184 expanded viewport within the fixed root. Shelf keeps file paths as local references and starts clipboard monitoring only after opt-in; its history remains memory-only. Shelf tabs expose file/clipboard, phone transfer and camera/dictation controls within the notch. Long-running transfer and capture sessions stop when the user leaves their tab or page.
+
+Control Center uses the expanded viewport for media transport, volume, mute, quiet mode, floating layout, Top Bar and a shortcut to Preferences. Its page is also the destination when the desktop Top Bar is clicked.
+
+Widget settings use the same viewport with a scrollable list and a selected-widget detail area. Visibility, position lock, always-on-top, size, theme, opacity, reset position and weather/gallery sources are changed from the notch; the widget surfaces remain independent desktop windows.
+
+| Element | Tucked Sliver | Compact (Detailed) | Compact (Hover) | Compact (Lyrics) | Expanded (Player) | Expanded (2-Col Lyrics) |
 |---|---:|---:|---:|---:|---:|---:|
 | **Root Window** | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` | `680 x 220` |
 | **Island Width** | `96px` center (`140px` with wings) | `290px` | `310px` | `280px – 420px` | `320px` | `610px` (also media settings) |
@@ -25,7 +37,7 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 |---|---|
 | **Island Top Surface & Ear Flares** | `#09090B` (100% match for seamless bezel integration) |
 | **Specular Top Hardware Rim** | `1px` `@linear-gradient(180deg, #FFFFFF28 0%, #FFFFFF05 100%)` |
-| **Island Body Gradient** | `@linear-gradient(180deg, #09090B 0%, #0E1015 100%)` |
+| **Island Body** | `#000000` |
 | **Adaptive Cover Art Ambience** | Dynamic vibrant tint extracted from album art with 600ms ease-in-out transition |
 | **Island Border** | Single continuous `1px` rim path, fading from transparent to `#262936` and back |
 | **Compact Pill Surface / Border** | `#14161F` / `#242938` |
@@ -98,3 +110,6 @@ This document is the **Single Source of Truth** for Fidra Island's visual design
 | Lyric lines containing Japanese script | LINE Seed JP | Regular (400), Bold (700) |
 
 Fonts are bundled in `assets/fonts/` (SIL OFL 1.1, license files alongside) and registered via `import` in `ui/main.slint`. Requested weights 500/600 resolve to the nearest bundled weight. Japanese detection is done in Rust (`lyrics::is_japanese`) and passed per line as `LyricRow.jp`.
+# Dock notch page
+
+Page ID `10` exposes Dock activation, launcher visibility, pinned application management and visual preferences directly inside the notch. The header keeps the launcher window separate. Two tabs divide **Preferensi** from **Sematan (N)**; the pin list is a scrollable `ListView`, with reorder and remove actions per row. Pins can be saved while the Dock is inactive. The page uses the shared Dock state and persists through the existing `dock.json` writer. Runtime tab and scroll behavior were observed at the current display scale; DPI comparison remains pending. See the [migration evidence](../workflows/notch-migration/evidence.md).

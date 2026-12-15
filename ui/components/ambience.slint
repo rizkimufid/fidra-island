@@ -1,0 +1,41 @@
+export component Ambience inherits Rectangle {
+    in property <bool> expanded;
+    in property <bool> art;
+    in property <color> tint;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.expanded ? (root.art ? 0.18 : 0.08) : 0.0;
+        background: @radial-gradient(circle, root.tint 0%, transparent 80%);
+        animate opacity {
+            duration: 500ms;
+            easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+        }
+    }
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: 140px;
+        height: 140px;
+        opacity: root.expanded ? (root.art ? 0.35 : 0.10) : 0.0;
+        background: @radial-gradient(circle, root.tint 0%, transparent 70%);
+        animate opacity {
+            duration: 400ms;
+            easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+        }
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        width: 72%;
+        height: 1px;
+        opacity: root.expanded ? 0.55 : 0.0;
+        background: @linear-gradient(90deg, transparent 5%, #FFFFFF2E 30%, #FFFFFF40 50%, #FFFFFF2E 70%, transparent 95%);
+        animate opacity {
+            duration: 240ms;
+            easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+        }
+    }
+}

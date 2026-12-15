@@ -1,0 +1,91 @@
+import { PageCatalog } from "feature_menu.slint";
+import { LineEdit, ComboBox } from "std-widgets.slint";
+
+component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    callback pressed();
+    height: 38px;
+    border-radius: 9px;
+    background: root.primary ? (touch.has-hover ? #268fff : #0877e0) : (touch.has-hover ? #3b3c40 : #2c2d30);
+    Text { x: 14px; width: parent.width - 28px; text: root.label; font-size: 13px; font-weight: 600; color: white; vertical-alignment: center; overflow: elide; }
+    touch := TouchArea { accessible-role: button; accessible-label: root.label; mouse-cursor: pointer; clicked => { root.pressed(); } }
+}
+
+export component Preferences inherits Window {
+    title: "Fidra Island";
+    width: 710px; height: 530px;
+    background: #1d1d20;
+    default-font-family: "Plus Jakarta Sans";
+    in-out property <bool> welcome;
+    in property <[bool]> options;
+    in-out property <string> times;
+    in-out property <string> sound;
+    in property <string> feedback;
+    in property <string> city;
+    in property <[int]> order;
+    in property <[int]> pages;
+    callback reorder(int,bool);
+    private property <int> tab;
+    callback toggle(int);
+    callback location(int);
+    callback schedule(string,string);
+    callback finish();
+
+    Rectangle {
+        x: 0px; y: 0px; width: 190px; height: 100%; background: #161618;
+        VerticalLayout {
+            padding: 14px; spacing: 5px; alignment: start;
+            Text { text: "Fidra Island"; color: white; font-weight: 800; font-size: 21px; height: 44px; vertical-alignment: center; }
+            Text { text: "PENGATURAN"; font-size: 10px; color: #999aa5; height: 20px; }
+            for name[i] in ["Tampilan", "Jadwal salat", "Panduan", "Halaman notch"]: Action {
+                label: name; primary: root.tab == i; pressed => { root.tab = i; }
+            }
+        }
+    }
+    VerticalLayout {
+        x: 214px; width: parent.width - 238px; padding-top: 24px; padding-bottom: 22px; spacing: 12px; alignment: start;
+        Text { text: root.tab == 3 ? "Halaman notch" : root.tab == 1 ? "Jadwal salat" : root.tab == 2 ? "Cara memakai Fidra" : root.welcome ? "Selamat datang di Fidra" : "Tampilan";
+            color: white; font-size: 24px; font-weight: 800; height: 41px; }
+        if root.tab == 0: VerticalLayout {
+            spacing: 6px;
+            Text { text: "Arahkan kursor ke notch. Gulir untuk berganti halaman."; color: #bcbec9; height: 30px; font-size: 13px; }
+            for name[i] in ["Notch melayang", "Mode senyap", "Jam dengan detail tambahan", "Sembunyikan cincin baterai", "Kurangi gerakan notch", "Indikator sistem"]: Rectangle {
+                height: 46px; border-radius: 9px; background: touch.has-hover ? #343438 : #29292c;
+                Text { x: 14px; text: name; vertical-alignment: center; font-size: 13px; color: white; }
+                Rectangle {
+                    x: parent.width - 58px; y: 11px; width: 43px; height: 24px; border-radius: 12px;
+                    background: root.options[i] ? #24c861 : #46464b;
+                    Rectangle { width: 20px; height: 20px; x: root.options[i] ? 21px : 2px; y: 2px; border-radius: 10px; background: #fff; animate x { duration: 120ms; } }
+                }
+                touch := TouchArea { accessible-role: checkbox; accessible-label: name; accessible-checked: root.options[i]; mouse-cursor: pointer; clicked => { root.toggle(i); } }
+            }
+        }
+        if root.tab == 1: VerticalLayout {
+            spacing: 12px;
+            Text { text: root.city; color: white; height: 26px; }
+            ComboBox { model: ["Pilih kota", "Jakarta", "Bandung", "Padang", "Surabaya", "Makassar", "Jayapura"]; selected(value) => { root.location(self.current-index); } }
+            Text { text: "Subuh, Terbit, Dzuhur, Ashar, Maghrib, Isya\nKosongkan untuk perhitungan otomatis."; color: #c4c5cf; height: 44px; }
+            LineEdit { text <=> root.times; placeholder-text: "04:40 05:55 12:00 15:10 18:00 19:10"; }
+            Text { text: "Adzan opsional dari berkas WAV milikmu"; color: #c4c5cf; height: 24px; }
+            LineEdit { text <=> root.sound; placeholder-text: "Lokasi lengkap berkas .wav"; }
+            Action { label: "Simpan jadwal dan audio"; primary: true; pressed => { root.schedule(root.times, root.sound); } }
+            Text { text: root.feedback; color: #aad1ff; height: 38px; wrap: word-wrap; }
+        }
+        if root.tab == 3: VerticalLayout {
+            spacing: 12px;
+            Text { text: "Ubah urutan atau sembunyikan halaman. Musik selalu tersedia."; color: #bcbec9; font-size: 13px; height: 30px; }
+            for page[i] in root.order: HorizontalLayout {
+                spacing: 8px; height: 40px;
+                Text { text: PageCatalog.name(page); color: white; font-size: 14px; vertical-alignment: center; }
+                Action { width: 93px; label: i == 0 ? "Pertama" : "Naik"; pressed => { root.reorder(page,true); } }
+                Action { width: 132px; label: page == 0 ? "Selalu aktif" : PageCatalog.contains(root.pages,page) ? "Sembunyikan" : "Tampilkan"; pressed => { root.reorder(page,false); } }
+            }
+        }
+        if root.tab == 2: Text {
+            color: #e0e3ea; font-size: 14px; wrap: word-wrap; height: 292px;
+            text: "Buka notch dengan mengarahkan kursor ke jam. Gulir atau gunakan titik navigasi untuk berpindah halaman. Sematkan panel agar tetap terbuka.\n\nKlik Fidra di bagian atas atau buka Pengaturan Fidra dari tray untuk kembali ke sini.\n\nMode senyap menyembunyikan banner dan mematikan bunyi pengingat Fidra. Riwayat notifikasi tetap tersedia jika diaktifkan dari tray.\n\nSemua aktivitas tersedia dari menu Fitur notch. Halaman Widget dan Dock mengatur jendela desktop masing-masing.";
+        }
+        if root.welcome: Action { label: "Mulai menggunakan Fidra"; primary: true; pressed => { root.finish(); } }
+    }
+}

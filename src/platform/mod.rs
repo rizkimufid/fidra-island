@@ -21,6 +21,8 @@ pub const COMPACT_LYRIC_MIN_WIDTH: f32 = 280.0;
 pub const COMPACT_LYRIC_MAX_WIDTH: f32 = 420.0;
 /// Logical expanded island width (player-only).
 pub const EXPANDED_WIDTH: i32 = 320;
+/// Prayer schedule with two compact columns.
+pub const PRAYER_WIDTH: i32 = 448;
 /// Logical expanded island width (2-column player + lyrics).
 pub const EXPANDED_LYRICS_WIDTH: i32 = 610;
 /// Logical compact island height.
@@ -50,6 +52,8 @@ pub type WorkspaceCallback = Box<dyn Fn(bool) + Send + Sync + 'static>;
 /// Actions triggered by the native system tray icon and context menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
+    /// Open the desktop preferences window.
+    Desktop,
     /// Show or hide the Dynamic Island overlay.
     ToggleVisibility,
     /// Toggle live synced lyrics on or off.
@@ -77,6 +81,34 @@ pub struct SystemStatus {
     pub is_charging: bool,
 }
 
+/// Logical gap between the display edge and a detached island.
+pub const FLOATING_GAP: i32 = 10;
+/// Width of the clock-only status pill.
+pub const CLOCK_WIDTH: i32 = 188;
+static HUD: AtomicBool = AtomicBool::new(false);
+/// Keep the compact status indicator accessible over maximized apps.
+pub fn set_hud(active: bool) {
+    HUD.store(active, Ordering::Relaxed);
+    notify_hit_test_changed();
+}
+static FLOATING: AtomicBool = AtomicBool::new(false);
+static DETAILED: AtomicBool = AtomicBool::new(false);
+
+/// Synchronize detached and clock-only modes with native cursor routing.
+pub fn set_layout(floating: bool, detailed: bool) {
+    FLOATING.store(floating, Ordering::Relaxed);
+    DETAILED.store(detailed, Ordering::Relaxed);
+    notify_hit_test_changed();
+}
+static INTERACTION: AtomicBool = AtomicBool::new(false);
+/// Allow keyboard activation while an inline editor is open.
+pub fn set_interaction(active: bool) {
+    INTERACTION.store(active, Ordering::Relaxed);
+}
+/// Whether the notch currently owns an interactive editor.
+pub fn interaction_active() -> bool {
+    INTERACTION.load(Ordering::Relaxed)
+}
 static IS_EXPANDED: AtomicBool = AtomicBool::new(false);
 static IS_HOVERED: AtomicBool = AtomicBool::new(false);
 static SHOW_LYRICS: AtomicBool = AtomicBool::new(false);
@@ -203,11 +235,14 @@ pub fn set_expanded_page(page: i32) {
 /// Returns the current hit-test state snapshot from shared atomics.
 pub fn current_hit_test_state() -> HitTestState {
     HitTestState {
+        floating: FLOATING.load(Ordering::Relaxed),
+        detailed: DETAILED.load(Ordering::Relaxed),
         is_expanded: IS_EXPANDED.load(Ordering::Relaxed),
         is_hovered: IS_HOVERED.load(Ordering::Relaxed),
         show_lyrics: SHOW_LYRICS.load(Ordering::Relaxed),
         lyrics_enabled: LYRICS_ENABLED.load(Ordering::Relaxed),
-        is_window_maximized: IS_WINDOW_MAXIMIZED.load(Ordering::Relaxed),
+        is_window_maximized: !HUD.load(Ordering::Relaxed)
+            && IS_WINDOW_MAXIMIZED.load(Ordering::Relaxed),
         prayer_alert: PRAYER_ALERT.load(Ordering::Relaxed),
         notification_active: NOTIFICATION_ACTIVE.load(Ordering::Relaxed),
         current_lyric_width: CURRENT_LYRIC_WIDTH.load(Ordering::Relaxed),
@@ -246,18 +281,18 @@ pub fn get_battery_arc_path(pct: f32) -> String {
 mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    notify_hit_test_changed, open_logs_dir, pick_lrc_file, query_system_status, remove_tray_icon,
-    set_launch_at_startup, set_overlay_visible, signal_timer_done, try_init_overlay,
-    ui_animations_enabled, ComGuard,
+    indicators, notify_hit_test_changed, open_logs_dir, pick_file, pick_lrc_file,
+    query_system_status, remove_tray_icon, set_launch_at_startup, set_overlay_visible,
+    signal_timer_done, try_init_overlay, ui_animations_enabled, ComGuard,
 };
 
 #[cfg(not(target_os = "windows"))]
 mod stub;
 #[cfg(not(target_os = "windows"))]
 pub use stub::{
-    notify_hit_test_changed, open_logs_dir, pick_lrc_file, query_system_status, remove_tray_icon,
-    set_launch_at_startup, set_overlay_visible, signal_timer_done, try_init_overlay,
-    ui_animations_enabled, ComGuard,
+    notify_hit_test_changed, open_logs_dir, pick_file, pick_lrc_file, query_system_status,
+    remove_tray_icon, set_launch_at_startup, set_overlay_visible, signal_timer_done,
+    try_init_overlay, ui_animations_enabled, ComGuard,
 };
 
 /// Convenience helper for opening the application's log directory.

@@ -2,6 +2,8 @@
 
 Fidra Island relies on targeted Win32 and WinRT APIs to behave like a native OS notch overlay. This document details the exact invariants required to keep Windows behavior stable across DPI scales and display setups.
 
+The `ui-test-profile` debug feature opens the notch expanded to the feature menu, uses `WS_EX_APPWINDOW`, removes `WS_EX_TOOLWINDOW`, activates on interaction, and makes the full root rectangle hittable so accessibility tools can enumerate and operate it. Normal debug builds and release builds retain the contour-based click-through and non-taskbar, no-activate style.
+
 ---
 
 ## 1. Cross-Process Transparent Click-Through (`WS_EX_LAYERED` + `WS_EX_TRANSPARENT` + `WM_INPUT`)
@@ -37,12 +39,15 @@ Win32 screen coordinates arrive in **physical pixels**, while Slint layout dimen
    logical_y = round(pt.y / scale)
    ```
 3. Compute the active island contour in logical pixels (`platform::is_point_in_island_contour`):
-   - Expanded with lyrics or on a companion page: `610 x 184` (`r = 26px`, `14px` ear flares)
+   - Expanded with lyrics, notifications, or timer: `610 x 184` (`r = 26px`, `14px` ear flares)
    - Expanded (Player only): `320 x 184` (`r = 26px`, `14px` ear flares)
    - Expanded with the page switcher revealed: the same expanded width with the bottom edge animating from `184px` to `202px`. `CURRENT_ISLAND_HEIGHT` follows the Slint shell height so the capsule becomes clickable as the new area comes into view.
    - Compact + Lyrics: `clamp(CURRENT_LYRIC_WIDTH, 280, 420) x 38` (`r = 19px`, `14px` ear flares)
    - Compact (Hovered): `310 x 38` (`r = 19px`, `14px` ear flares)
-   - Compact (Resting): `290 x 38` (`r = 19px`, `14px` ear flares)
+   - Prayer page uses `448 x 184`. The arrow and bottom switcher select visible page IDs.
+   - A detached island starts at logical y = 10. Hit testing excludes the gap, rounded corners, and former ears. Auto-tuck is disabled while detached.
+   - Compact clock uses `188 x 38`. Animated width takes precedence as Slint reports changes.
+   - Compact (Detailed): `290 x 38` (`r = 19px`, `14px` ear flares)
    - Tucked meniscus (`is_tucked()`): `96 x 8` center with `22px` wings (`140px` total), when a maximized/fullscreen window occupies the display and `!lyrics_enabled && !prayer_alert`
 4. Enforce tight perimeter bounds:
    - The left and right hit boundaries follow the shell's two cubic Bézier segments (inverted by bounded bisection at the pointer's logical `y`). Empty pixels beside the tapered wings and bottom corners pass through to the underlying application.
@@ -63,6 +68,7 @@ All Rust logic inside `unsafe extern "system" fn window_proc` MUST stay wrapped 
   - Applies `WS_EX_TOOLWINDOW | WS_EX_LAYERED` and strips `WS_EX_APPWINDOW` (with a brief `SW_HIDE` -> `SW_SHOWNOACTIVATE` cycle) so Explorer excludes the overlay from the Taskbar and Alt+Tab switcher.
   - Enforces `HWND_TOPMOST` with `SWP_NOACTIVATE` and handles `WM_MOUSEACTIVATE -> MA_NOACTIVATE` so the island never steals focus from active applications.
   - `MainWindow` sets `always-on-top: true` permanently; `is-pinned` controls *stay-expanded* behavior only.
+- **On-demand local file pickers:** LRC import and Shelf file-reference selection call `GetOpenFileNameW` on worker threads. The notch stays in its active interaction state until the picker is dismissed; cancelling leaves the current draft intact.
 
 ---
 
@@ -123,3 +129,11 @@ To keep browser tab bars and title bars unobstructed without background polling 
   - Stops as soon as it reaches Desktop (`Progman` / `WorkerW` -> `maximized = false`) or the frontmost standard application window (`IsZoomed(hwnd) != 0` or `GetWindowRect` covers the monitor bounds -> `maximized = true`).
   - Mutates `is-window-maximized` and `platform::set_window_maximized` only when the boolean state transitions, triggering immediate `WM_SYNC_HITTEST` passthrough synchronization for the `96 x 8px` tucked center (`TUCKED_WIDTH x TUCKED_HEIGHT`).
 
+
+## Optional Windows integrations
+
+- The system tray opens Preferences independently from overlay visibility. Top Bar and Dock are separate Slint windows. Dock settings are available on notch page ID `10`, while `DockState` updates the same settings shown by the launcher. Dock scans switchable windows on demand and rechecks the HWND and process ID before activation. It never changes Windows taskbar visibility.
+- The window procedure observes device changes and Windows brightness notifications. It releases the power notification handle at destruction. The media worker samples indicator changes while enabled, including WinINet connectivity and Caps Lock. The existing system timer reports AC changes. Brightness support depends on display hardware.
+- The notch receives Winit dropped-file events only while page 7 is active. Opt-in clipboard history checks the Windows sequence number and reads text via arboard only after changes. The history stays in memory.
+- WinRT MediaCapture reads color frames on a worker. Recognition uses the Windows speech recognizer. Device access may be denied by policy, app identity or user preferences. Leaving the notch activity invalidates pending results. The user chooses any local WAV for prayer alerts.
+- The in-notch LAN receiver is private IPv4 only, uses a random path, asks before writing one upload of up to 16 MiB, and expires after five minutes. Leaving the activity signals cancellation. It does not manage Windows Firewall. See the [desktop guide](../guides/desktop.md) for limits.

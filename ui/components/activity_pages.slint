@@ -1,0 +1,75 @@
+import { DailyDrink, DailyTask } from "daily.slint";
+import { AgendaPage } from "agenda_page.slint";
+import { ProductivityPage } from "productivity_page.slint";
+import { ShelfPage, ShelfState } from "shelf_page.slint";
+import { ControlPage } from "control_page.slint";
+import { WidgetSettingsPanel } from "widget_page.slint";
+import { DockSettingsPanel } from "dock_page.slint";
+
+export component ActivityPages inherits Rectangle {
+    in property <int> page;
+    in property <bool> menu-open;
+    in property <[DailyTask]> tasks;
+    in property <string> today;
+    in property <string> status;
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <int> saved;
+    in property <string> notes;
+    in property <int> water-total;
+    in property <int> water-goal;
+    in property <bool> reminder;
+    in property <[DailyDrink]> water-history;
+    in property <string> clock;
+    in property <string> track-title;
+    in property <float> battery;
+    in property <bool> playing;
+    in property <bool> muted;
+    in property <bool> quiet;
+    in property <bool> floating;
+    in property <bool> topbar;
+    in property <float> volume;
+    out property <bool> editing: (root.page == 4 && agenda.editing) || ((root.page == 5 || root.page == 6) && productivity.editing) || (root.page == 7 && shelf-page.editing);
+    callback add-task(string,string) -> bool;
+    callback change-task(int,bool);
+    callback save-note(string) -> bool;
+    callback drink(int) -> bool;
+    callback set-goal(int) -> bool;
+    callback toggle-reminder() -> bool;
+    callback control-action(int);
+    callback control-volume(float);
+
+    agenda := AgendaPage {
+        width: 100%; height: 100%;
+        visible: root.page == 4 && !root.menu-open;
+        tasks: root.tasks; today: root.today; status: root.status;
+        ready: root.ready; busy: root.busy; saved: root.saved;
+        add(title,date) => { return root.add-task(title,date); }
+        change(id,remove) => { root.change-task(id,remove); }
+    }
+    productivity := ProductivityPage {
+        width: 100%; height: 100%;
+        visible: (root.page == 5 || root.page == 6) && !root.menu-open;
+        page: root.page; today: root.today; status: root.status;
+        ready: root.ready; busy: root.busy; notes: root.notes;
+        water-total: root.water-total; water-goal: root.water-goal;
+        reminder: root.reminder; water-history: root.water-history;
+        save-note(text) => { return root.save-note(text); }
+        drink(amount) => { return root.drink(amount); }
+        set-goal(amount) => { return root.set-goal(amount); }
+        toggle-reminder => { return root.toggle-reminder(); }
+    }
+    shelf-page := ShelfPage {
+        width: 100%; height: 100%; visible: root.page == 7 && !root.menu-open;
+    }
+    ControlPage {
+        width: 100%; height: 100%; visible: root.page == 8 && !root.menu-open;
+        clock: root.clock; title: root.track-title; battery: root.battery;
+        playing: root.playing; muted: root.muted; quiet: root.quiet;
+        floating: root.floating; topbar: root.topbar; volume: root.volume;
+        action(id) => { root.control-action(id); }
+        change-volume(value) => { root.control-volume(value); }
+    }
+    WidgetSettingsPanel { width: 100%; height: 100%; visible: root.page == 9 && !root.menu-open; }
+    DockSettingsPanel { width: 100%; height: 100%; visible: root.page == 10 && !root.menu-open; }
+}

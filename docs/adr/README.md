@@ -19,3 +19,5 @@ This directory captures significant architectural decisions made for **Fidra Isl
 | [0010](0010-windows-notification-listener.md) | Windows Notification Listener with Unpackaged Fallback | Accepted |
 | [0011](0011-media-source-and-volume.md) | Select GSMTC Sessions and Control Default Output Volume | Accepted |
 | [0012](0012-automatic-lyrics-and-local-imports.md) | Resolve Lyrics Through Local Imports and Catalog Fallback | Accepted |
+| [0013](0013-desktop-companions.md) | Keep desktop tools in optional companion windows | Superseded by ADR-0014 |
+| [0014](0014-notch-first-activities.md) | Keep primary activities in the notch | Accepted |

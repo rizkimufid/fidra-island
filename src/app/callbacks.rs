@@ -72,6 +72,21 @@ pub(crate) fn wire_ui_callbacks(
         platform::set_media_settings_open(open);
         let _ = tx_volume_panel.send(MediaCommand::SetVolumePanelOpen(open));
     });
+    let control_window = window.as_weak();
+    window.on_interaction_changed(move |active| {
+        platform::set_interaction(active);
+        let visible = control_window.upgrade().is_some_and(|w| {
+            w.get_expanded_page() == 8 && w.get_is_expanded() && !w.get_menu_open() && !active
+        });
+        super::control::set_open(visible);
+    });
+    let control_window = window.as_weak();
+    window.on_expansion_changed(move |expanded| {
+        let visible = control_window
+            .upgrade()
+            .is_some_and(|w| expanded && w.get_expanded_page() == 8 && !w.get_menu_open());
+        super::control::set_open(visible);
+    });
     window.on_island_width_changed(platform::set_current_island_width);
     window.on_island_height_changed(platform::set_current_island_height);
 
@@ -122,8 +137,19 @@ pub(crate) fn wire_ui_callbacks(
     let collapse_timer = Rc::new(RefCell::new(None::<Timer>));
 
     let page_timer = Rc::clone(&collapse_timer);
+    let page_cfg = shared_cfg.clone();
+    let page_window = hover_window.clone();
     window.on_page_changed(move |page| {
+        if super::navigation::PageId::from_id(page).is_none() {
+            return;
+        }
+        persist_config(&page_cfg, |c| c.desktop.last_page = page);
         platform::set_expanded_page(page);
+        let visible = page == 8
+            && page_window
+                .upgrade()
+                .is_some_and(|window| window.get_is_expanded() && !window.get_menu_open());
+        super::control::set_open(visible);
         // Active scroll interaction cancels any pending collapse timer.
         if let Some(timer) = page_timer.borrow_mut().take() {
             timer.stop();

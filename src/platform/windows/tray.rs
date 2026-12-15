@@ -21,6 +21,7 @@ use windows_sys::Win32::{
 pub const WM_TRAYICON: u32 = WM_APP + 1;
 pub const TRAY_ICON_UID: u32 = 1;
 
+const IDM_DESKTOP: usize = 1008;
 const IDM_TOGGLE_VISIBILITY: usize = 1001;
 const IDM_TOGGLE_LYRICS: usize = 1002;
 const IDM_TOGGLE_STARTUP: usize = 1003;
@@ -90,6 +91,12 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
     let logs_label = to_wide("Open Logs Folder");
     let quit_label = to_wide("Quit Fidra Island");
 
+    AppendMenuW(
+        menu,
+        MF_STRING,
+        IDM_DESKTOP,
+        to_wide("Pengaturan Fidra...").as_ptr(),
+    );
     AppendMenuW(menu, MF_STRING, IDM_TOGGLE_VISIBILITY, vis_label.as_ptr());
     AppendMenuW(
         menu,
@@ -158,6 +165,7 @@ pub unsafe fn show_tray_menu(hwnd: HWND) {
     DestroyMenu(menu);
 
     let action = match cmd {
+        IDM_DESKTOP => Some(TrayAction::Desktop),
         IDM_TOGGLE_VISIBILITY => Some(TrayAction::ToggleVisibility),
         IDM_TOGGLE_LYRICS => Some(TrayAction::ToggleLyrics),
         IDM_TOGGLE_STARTUP => Some(TrayAction::ToggleStartup),

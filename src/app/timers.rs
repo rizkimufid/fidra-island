@@ -21,7 +21,7 @@ enum Mode {
     Custom,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Timers {
     mode: Mode,
@@ -176,9 +176,12 @@ fn timers_path() -> PathBuf {
 }
 
 fn save(state: &Timers) {
-    if let Err(error) = config::write_json(&timers_path(), state) {
-        logging::warn("timers", format!("Failed to save timers: {error}"));
-    }
+    let state = state.clone();
+    let _ = config::enqueue(move || {
+        if let Err(error) = config::write_json(&timers_path(), &state) {
+            logging::warn("timers", format!("Failed to save timers: {error}"));
+        }
+    });
 }
 
 pub(super) fn wire(window: &MainWindow) {
@@ -202,7 +205,9 @@ pub(super) fn wire(window: &MainWindow) {
             let mut state = state.borrow_mut();
             if state.finish_if_due(now) {
                 save(&state);
-                platform::signal_timer_done();
+                if weak.upgrade().is_some_and(|w| !w.get_quiet_mode()) {
+                    platform::signal_timer_done();
+                }
             }
             if let Some(window) = weak.upgrade() {
                 let view = state.view(now);

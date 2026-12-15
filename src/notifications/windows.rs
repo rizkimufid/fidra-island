@@ -224,6 +224,9 @@ pub(crate) fn start(
                 if let Some((app, message)) = queue.pop_front() {
                     expiry = Some(Instant::now() + DISPLAY_TIME);
                     let _ = window.upgrade_in_event_loop(move |w| {
+                        if w.get_quiet_mode() {
+                            return;
+                        }
                         w.set_notification_app(app.into());
                         w.set_notification_message(message.into());
                         w.set_notification_active(true);

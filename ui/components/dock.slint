@@ -1,0 +1,168 @@
+import { UtilityButton } from "utility_button.slint";
+
+// An independent launcher. All geometry is local to this window.
+export component DockWindow inherits Window {
+    title: "Fidra Dock";
+    no-frame: true;
+    always-on-top: true;
+    width: 560px;
+    height: root.folded ? 10px : 94px;
+    background: transparent;
+    in property <[string]> titles;
+    in property <[string]> initials;
+    in property <int> pinned;
+    in property <bool> running;
+    in property <bool> zoom;
+    in property <bool> auto-hide;
+    in property <bool> large;
+    in property <bool> soft;
+    in property <bool> rounded;
+    in property <int> tint;
+    in property <bool> top;
+    in property <bool> picking;
+    in property <string> status;
+    in-out property <bool> folded;
+    private property <bool> settings;
+    private property <int> start: 0;
+    private property <int> selected: -1;
+    private property <int> hover-index: -1;
+    private property <int> page-start: Math.min(root.start, Math.max(0, Math.floor((root.titles.length - 1) / 7) * 7));
+    private property <bool> editing: root.selected >= 0 && root.selected < root.pinned;
+    callback action(string, int);
+    callback reposition();
+    changed folded => { root.reposition(); }
+    changed auto-hide => { if !root.auto-hide { root.folded = false; } }
+
+    Timer {
+        interval: 1700ms;
+        running: root.auto-hide && !root.folded && !region.has-hover && !root.picking && !root.settings && !root.editing;
+        triggered => { root.folded = true; }
+    }
+    Rectangle {
+        width: 100%; height: 100%;
+        border-radius: root.folded ? 5px : (root.rounded ? 24px : 8px);
+        background: root.tint == 1 ? #172A40 : root.tint == 2 ? #18352E : root.tint == 3 ? #352140 : #0C0E12;
+        opacity: root.soft ? 0.78 : 0.98;
+        border-color: #FFFFFF25;
+        border-width: 1px;
+    }
+    region := TouchArea {
+        width: 100%; height: 100%;
+        changed has-hover => {
+            if self.has-hover {
+                root.folded = false;
+                root.action("refresh", 0);
+            } else {
+                root.hover-index = -1;
+            }
+        }
+        if root.folded: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 3px;
+            width: 64px; height: 4px;
+            border-radius: 2px; background: #B8C5CD;
+        }
+        if !root.folded && !root.settings: Rectangle {
+            width: 100%; height: 100%;
+            if !root.editing: Text {
+                x: 14px; y: 4px;
+                width: parent.width - 28px; height: 21px;
+                color: #C0D2E3; font-size: 11px; horizontal-alignment: center;
+                overflow: elide;
+                text: root.hover-index >= 0 && root.hover-index < root.titles.length ? root.titles[root.hover-index]
+                    : root.status != "" ? root.status : root.pinned == 0 ? "Pilih Sematkan untuk menambah aplikasi"
+                    : "Klik kanan aplikasi yang disematkan untuk mengatur urutan";
+            }
+            if root.editing: HorizontalLayout {
+                x: 12px; y: 3px; width: parent.width - 24px; height: 26px; spacing: 5px;
+                Text { text: root.titles[root.selected]; color: #D9E1EE; overflow: elide; font-size: 12px; vertical-alignment: center; }
+                UtilityButton {
+                    text: "Ke kiri"; enabled: root.selected > 0;
+                    clicked => {
+                        root.action("left", root.selected);
+                        root.selected -= 1;
+                        root.start = Math.floor(root.selected / 7) * 7;
+                    }
+                }
+                UtilityButton {
+                    text: "Ke kanan"; enabled: root.selected + 1 < root.pinned;
+                    clicked => {
+                        root.action("right", root.selected);
+                        root.selected += 1;
+                        root.start = Math.floor(root.selected / 7) * 7;
+                    }
+                }
+                UtilityButton { text: "Lepas"; clicked => { root.action("remove", root.selected); root.selected = -1; } }
+                UtilityButton { text: "Selesai"; clicked => { root.selected = -1; } }
+            }
+            for slot in [0,1,2,3,4,5,6]: Rectangle {
+                property <int> idx: root.page-start + slot;
+                visible: self.idx < root.titles.length;
+                x: 12px + slot * 58px;
+                y: 29px; width: 58px; height: 60px;
+                accessible-role: AccessibleRole.button;
+                accessible-label: root.titles[self.idx];
+                accessible-action-default => { root.action("open", self.idx); }
+                Rectangle {
+                    width: icon.has-hover && root.zoom ? 54px : root.large ? 46px : 38px;
+                    height: self.width;
+                    x: (parent.width - self.width)/2;
+                    y: 54px - self.height;
+                    border-radius: self.width * 0.29;
+                    border-width: 1px;
+                    border-color: icon.has-hover || root.selected == parent.idx ? #7DD3FC : #FFFFFF20;
+                    background: icon.pressed ? #415574 : parent.idx < root.pinned ? #20375E : #243136;
+                    animate width { duration: 130ms; easing: ease-out; }
+                    Text {
+                        text: root.initials[root.page-start + slot];
+                        horizontal-alignment: center; vertical-alignment: center;
+                        font-size: parent.width * 0.34; font-weight: 700;
+                        color: #E4EEFF;
+                    }
+                }
+                if root.page-start + slot >= root.pinned: Rectangle { x: 27px; y: 56px; width: 4px; height: 4px; border-radius: 2px; background: #6EE7B7; }
+                icon := TouchArea {
+                    mouse-cursor: pointer;
+                    changed has-hover => { if self.has-hover { root.hover-index = parent.idx; } else if root.hover-index == parent.idx { root.hover-index = -1; } }
+                    clicked => { root.action("open", parent.idx); }
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right && parent.idx < root.pinned {
+                            root.selected = parent.idx;
+                        }
+                    }
+                }
+            }
+            GridLayout {
+                x: 427px; y: 30px; width: 121px; height: 55px; spacing: 3px;
+                Row {
+                    UtilityButton { text: "Sebelum"; enabled: root.page-start > 0; clicked => { root.start = root.page-start - 7; root.selected = -1; } }
+                    UtilityButton { text: "Lanjut"; enabled: root.page-start + 7 < root.titles.length; clicked => { root.start = root.page-start + 7; root.selected = -1; } }
+                }
+                Row {
+                    UtilityButton { text: root.picking ? "Pilih..." : "Sematkan"; selected: true; enabled: !root.picking; clicked => { root.action("add", 0); } }
+                    UtilityButton { text: "Atur"; clicked => { root.settings = true; root.selected = -1; } }
+                }
+            }
+        }
+        if !root.folded && root.settings: GridLayout {
+            x: 15px; y: 5px; width: parent.width - 30px; height: 84px; spacing: 3px;
+            Row {
+                UtilityButton { text: "Aplikasi aktif"; selected: root.running; clicked => { root.action("running", 0); } }
+                UtilityButton { text: "Perbesar"; selected: root.zoom; clicked => { root.action("zoom", 0); } }
+                UtilityButton { text: "Sembunyi otomatis"; selected: root.auto-hide; clicked => { root.action("hide", 0); } }
+                UtilityButton { text: "Di atas"; selected: root.top; clicked => { root.action("top", 0); } }
+            }
+            Row {
+                UtilityButton { text: "Ukuran besar"; selected: root.large; clicked => { root.action("large", 0); } }
+                UtilityButton { text: "Transparan"; selected: root.soft; clicked => { root.action("soft", 0); } }
+                UtilityButton { text: "Sudut bulat"; selected: root.rounded; clicked => { root.action("rounded", 0); } }
+                UtilityButton { text: ["Hitam", "Biru", "Hijau", "Ungu"][root.tint]; clicked => { root.action("tint", 0); } }
+            }
+            Row {
+                Text { colspan: 2; font-size: 11px; color: #C0D2E3; text: "Fidra Dock"; vertical-alignment: center; }
+                UtilityButton { text: "Matikan Dock"; clicked => { root.settings = false; root.action("off", 0); } }
+                UtilityButton { text: "Selesai"; selected: true; clicked => { root.settings = false; } }
+            }
+        }
+    }
+}

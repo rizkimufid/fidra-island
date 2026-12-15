@@ -17,14 +17,30 @@ use windows_sys::Win32::{
             CallWindowProcW, DefWindowProcW, GetClientRect, GetCursorPos, GetSystemMetrics,
             GetWindowLongPtrW, IsWindowVisible, PostMessageW, SetLayeredWindowAttributes,
             SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST,
-            LWA_ALPHA, MA_NOACTIVATE, SM_CXSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, WM_APP,
+            LWA_ALPHA, MA_ACTIVATE, MA_NOACTIVATE, SM_CXSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, WM_APP,
             WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_INPUT,
             WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST,
-            WM_RBUTTONUP, WNDPROC, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-            WS_EX_TRANSPARENT,
+            WM_RBUTTONUP, WNDPROC, WS_EX_LAYERED, WS_EX_TRANSPARENT,
         },
     },
 };
+
+use windows_sys::Win32::{
+    System::{
+        Power::{
+            RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
+            POWERBROADCAST_SETTING,
+        },
+        SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+    },
+    UI::WindowsAndMessaging::{
+        DBT_DEVNODES_CHANGED, PBT_POWERSETTINGCHANGE, WM_DESTROY, WM_DEVICECHANGE,
+        WM_POWERBROADCAST,
+    },
+};
+static POWER_HANDLE: AtomicIsize = AtomicIsize::new(0);
+pub(super) static BRIGHTNESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(101);
+pub(super) static DEVICES: AtomicBool = AtomicBool::new(false);
 
 pub const WM_SYNC_HITTEST: u32 = WM_APP + 2;
 
@@ -41,6 +57,8 @@ pub fn request_hit_test_sync(hwnd: HWND) {
 }
 
 pub unsafe fn register_mouse_input_sink(hwnd: HWND) {
+    let power = RegisterPowerSettingNotification(hwnd, &GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS, 0);
+    POWER_HANDLE.store(power as isize, Ordering::Relaxed);
     let device = RAWINPUTDEVICE {
         usUsagePage: HID_USAGE_PAGE_GENERIC,
         usUsage: HID_USAGE_GENERIC_MOUSE,
@@ -106,14 +124,14 @@ pub unsafe fn sync_cursor_passthrough(hwnd: HWND, force_style: bool) {
     ScreenToClient(hwnd, &mut pt);
 
     let (logical_x, logical_y) = client_point_to_logical(hwnd, pt);
-    let inside = is_point_in_island_contour(logical_x, logical_y, current_hit_test_state());
+    let inside = super::accessibility_test_window()
+        || is_point_in_island_contour(logical_x, logical_y, current_hit_test_state());
     let passthrough = !inside;
     let prev = IS_CLICK_THROUGH.swap(passthrough, Ordering::Relaxed);
 
     if force_style || prev != passthrough {
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let base = (ex_style | WS_EX_TOOLWINDOW as isize | WS_EX_LAYERED as isize)
-            & !(WS_EX_APPWINDOW as isize);
+        let base = super::overlay_extended_style(ex_style);
         let desired = if passthrough {
             base | WS_EX_TRANSPARENT as isize
         } else {
@@ -151,7 +169,9 @@ pub unsafe extern "system" fn window_proc(
             ScreenToClient(hwnd, &mut pt);
 
             let (logical_x, logical_y) = client_point_to_logical(hwnd, pt);
-            if is_point_in_island_contour(logical_x, logical_y, current_hit_test_state()) {
+            if super::accessibility_test_window()
+                || is_point_in_island_contour(logical_x, logical_y, current_hit_test_state())
+            {
                 HTCLIENT as _
             } else {
                 HTTRANSPARENT as _
@@ -161,8 +181,32 @@ pub unsafe extern "system" fn window_proc(
         if let Ok(code) = hit_result {
             return code;
         }
+    } else if msg == WM_POWERBROADCAST && wparam == PBT_POWERSETTINGCHANGE as usize && lparam != 0 {
+        let _ = std::panic::catch_unwind(|| {
+            // Windows owns this variable-length payload until the procedure returns.
+            let setting = &*(lparam as *const POWERBROADCAST_SETTING);
+            let a = setting.PowerSetting;
+            let b = GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
+            if (a.data1, a.data2, a.data3, a.data4) == (b.data1, b.data2, b.data3, b.data4)
+                && setting.DataLength == 4
+            {
+                let level = std::ptr::read_unaligned(setting.Data.as_ptr().cast::<u32>());
+                BRIGHTNESS.store(level.min(100), Ordering::Relaxed);
+            }
+        });
+    } else if msg == WM_DEVICECHANGE && wparam == DBT_DEVNODES_CHANGED as usize {
+        DEVICES.store(true, Ordering::Relaxed);
+    } else if msg == WM_DESTROY {
+        let handle = POWER_HANDLE.swap(0, Ordering::Relaxed);
+        if handle != 0 {
+            UnregisterPowerSettingNotification(handle as _);
+        }
     } else if msg == WM_MOUSEACTIVATE {
-        return MA_NOACTIVATE as LRESULT;
+        return if super::accessibility_test_window() || super::super::interaction_active() {
+            MA_ACTIVATE as LRESULT
+        } else {
+            MA_NOACTIVATE as LRESULT
+        };
     } else if msg == WM_INPUT {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             sync_cursor_passthrough(hwnd, false);

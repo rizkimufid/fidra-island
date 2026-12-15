@@ -34,10 +34,15 @@ pub(super) fn start(
         let _com_guard = platform::ComGuard::init_mta();
         let mut controller = MediaController::new();
         let mut volume = crate::media::volume::VolumeController::new();
+        #[cfg(windows)]
+        let mut indicators = super::desktop::Indicators::default();
+        let mut last_volume = None;
         let mut volume_panel_open = false;
         let mut is_playing = false;
 
         while !shutdown.load(Ordering::Relaxed) {
+            #[cfg(windows)]
+            indicators.refresh(&window);
             while let Ok(cmd) = commands.try_recv() {
                 match cmd {
                     MediaCommand::TogglePlayback => controller.toggle_playback(),
@@ -67,8 +72,28 @@ pub(super) fn start(
             }
 
             if let Ok(mut snapshot) = controller.poll() {
-                if volume_panel_open {
+                if volume_panel_open || super::control::open() || super::desktop::hud_enabled() {
                     snapshot.volume = volume.poll();
+                    if let Some((level, muted)) = snapshot.volume {
+                        let current = ((level.clamp(0.0, 1.0) * 100.0).round() as u8, muted);
+                        if last_volume
+                            .replace(current)
+                            .is_some_and(|previous| previous != current)
+                        {
+                            let _ = window.upgrade_in_event_loop(move |w| {
+                                super::desktop::indicate(
+                                    &w,
+                                    if muted {
+                                        "Audio dibisukan".into()
+                                    } else {
+                                        format!("Volume  {}%", current.0)
+                                    },
+                                )
+                            });
+                        }
+                    }
+                } else {
+                    last_volume = None;
                 }
                 is_playing = snapshot.is_playing;
                 lyrics.update(&snapshot, &worker);

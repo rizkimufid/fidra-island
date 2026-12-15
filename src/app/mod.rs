@@ -2,12 +2,19 @@
 //! zero-CPU idle timers, and system tray action handling.
 
 mod callbacks;
+mod control;
+mod daily;
+mod desktop;
+mod dock;
 mod lyrics_actions;
 mod lyrics_worker;
 mod media_worker;
+mod navigation;
 mod notification_actions;
+mod shelf;
 mod state;
 mod timers;
+mod widgets;
 
 use std::{
     cell::{Cell, RefCell},
@@ -20,7 +27,10 @@ use std::{
     time::Duration,
 };
 
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::{
+    winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor},
+    ComponentHandle, Timer, TimerMode,
+};
 
 use crate::{
     app::{
@@ -64,7 +74,54 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let shared_cfg = Arc::new(Mutex::new(initial_cfg.clone()));
 
     let window = MainWindow::new()?;
-    window.set_carousel_motion_enabled(platform::ui_animations_enabled());
+    let page_catalog = window.global::<crate::PageCatalog>();
+    page_catalog.on_index_of(|pages, id| {
+        use slint::Model;
+        pages.iter().position(|value| value == id).unwrap_or(0) as i32
+    });
+    page_catalog.on_contains(|pages, id| {
+        use slint::Model;
+        pages.iter().any(|value| value == id)
+    });
+    let _daily = daily::create(&window);
+    widgets::create(&window);
+    let _dock = dock::create(&window)?;
+    let preferences = desktop::create(&window, shared_cfg.clone(), &initial_cfg)?;
+    let center = control::create(
+        &window,
+        &preferences,
+        shared_cfg.clone(),
+        initial_cfg.desktop.top_bar,
+    )?;
+    window.set_top_bar_enabled(initial_cfg.desktop.top_bar);
+    let control_actions = center.as_weak();
+    window.on_control_action(move |id| {
+        if let Some(center) = control_actions.upgrade() {
+            center.invoke_action(id);
+        }
+    });
+    let control_volume = center.as_weak();
+    window.on_control_volume(move |value| {
+        if let Some(center) = control_volume.upgrade() {
+            center.invoke_change_volume(value.clamp(0.0, 1.0));
+        }
+    });
+    let notch_shelf = shelf::start_notch(&window);
+    let shelf_main = window.as_weak();
+    window.window().on_winit_window_event(move |_, event| {
+        if let WindowEvent::DroppedFile(path) = event {
+            if let Some(main) = shelf_main.upgrade() {
+                notch_shelf.drop_file(&main, path.clone());
+            }
+        }
+        EventResult::Propagate
+    });
+    let panel = preferences.as_weak();
+    window.on_desktop(move || {
+        if let Some(p) = panel.upgrade() {
+            let _ = p.show();
+        }
+    });
     let shutdown = Arc::new(AtomicBool::new(false));
 
     // Apply persisted user preferences at startup.
@@ -78,6 +135,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
     platform::set_notifications_enabled(initial_cfg.notifications_enabled);
     platform::set_notification_preview(initial_cfg.notification_preview);
     platform::set_startup_state(initial_cfg.launch_at_startup);
+
+    #[cfg(all(debug_assertions, feature = "ui-test-profile"))]
+    {
+        window.set_is_pinned(true);
+        window.set_is_expanded(true);
+        window.set_menu_open(true);
+    }
 
     // Shared lyric context for instant interactive seek-to-lyric callbacks.
     let lyric_context_shared = Arc::new(Mutex::new(LyricContext::default()));
@@ -173,6 +237,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let mut is_hidden = false;
         while let Ok(action) = tray_rx.recv() {
             match action {
+                TrayAction::Desktop => {
+                    let _ = tray_window.upgrade_in_event_loop(|w| w.invoke_desktop());
+                }
                 TrayAction::ToggleVisibility => {
                     is_hidden = !is_hidden;
                     platform::set_hidden_state(is_hidden);
@@ -244,7 +311,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     );
 
     // One-shot startup geolocation fetch (non-blocking; no realtime polling).
-    if initial_cfg.prayer_enabled {
+    if initial_cfg.prayer_enabled && !initial_cfg.desktop.manual_location {
         spawn_location_lookup(
             window.as_weak(),
             Arc::clone(&shared_cfg),
@@ -267,6 +334,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     });
 
     window.show()?;
+    if !initial_cfg.desktop.onboarded {
+        preferences.show()?;
+    }
     if shared_cfg
         .lock()
         .map(|c| c.notifications_enabled)
@@ -304,6 +374,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     shutdown.store(true, Ordering::Relaxed);
     let _ = notification_tx.send(notifications::Command::Disable);
     platform::remove_tray_icon();
+    config::flush();
     logging::info("app", "Fidra Island exited cleanly");
     result
 }

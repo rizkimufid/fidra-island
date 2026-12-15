@@ -1,3 +1,4 @@
+import { PageCatalog } from "feature_menu.slint";
 struct PageDestination {
     label: string,
     icon: image,
@@ -5,11 +6,16 @@ struct PageDestination {
 }
 
 export component PageSwitcher inherits Rectangle {
+    in property <[int]> pages: [0,1,2,3,4,5,6];
     in property <int> active-page: 0;
+    out property <int> selected: PageCatalog.index-of(root.pages, root.active-page);
+    public function step(delta:int) {
+        root.set-page(root.pages[Math.clamp(root.selected + delta, 0, root.page-count - 1)]);
+    }
     in property <bool> interactive: true;
     in property <bool> motion-enabled: true;
     out property <bool> has-hover: root.interactive && hover-area.has-hover;
-    out property <int> page-count: root.destinations.length;
+    out property <int> page-count: root.pages.length;
     out property <length> bar-height: 22px;
     out property <length> resting-inset: 2px;
     out property <length> max-extension: root.capsule-travel + root.hover-inset - root.resting-inset;
@@ -21,10 +27,13 @@ export component PageSwitcher inherits Rectangle {
         { label: "Jadwal Sholat", icon: @image-url("../../assets/icons/moon.svg"), accent: #10B981 },
         { label: "Notifikasi", icon: @image-url("../../assets/icons/bell.svg"), accent: #7DD3FC },
         { label: "Waktu", icon: @image-url("../../assets/icons/timer.svg"), accent: #FBBF24 },
+        { label: "Agenda", icon: @image-url("../../assets/icons/timer.svg"), accent: #a5b4fc },
+        { label: "Catatan", icon: @image-url("../../assets/icons/notebook-pen.svg"), accent: #c4b5fd },
+        { label: "Air minum", icon: @image-url("../../assets/icons/droplets.svg"), accent: #38BDF8 },
     ];
     private property <color> active-accent: root.destinations[root.active-page].accent;
     private property <length> slot-width: 32px;
-    private property <length> compact-width: 50px;
+    private property <length> compact-width: 60px;
     private property <length> hover-inset: 8px;
     private property <length> capsule-travel: 12px;
     private property <length> capsule-offset: (root.extension / root.max-extension) * root.capsule-travel;
@@ -60,12 +69,12 @@ export component PageSwitcher inherits Rectangle {
         opacity: root.has-hover ? 0.0 : 1.0;
         animate opacity { duration: root.motion-enabled ? 120ms : 0ms; easing: ease-out; }
 
-        for destination[index] in root.destinations: Rectangle {
-            width: root.active-page == index ? 12px : 4px;
-            height: 4px;
+        for page[index] in root.pages: Rectangle {
+            width: root.active-page == page ? 23px : 5px;
+            height: 5px;
             y: (parent.height - self.height) / 2;
             border-radius: 2px;
-            background: root.active-page == index ? destination.accent : #475569;
+            background: root.active-page == page ? #f6f6f6 : #444447;
             animate width, background {
                 duration: root.motion-enabled ? 180ms : 0ms;
                 easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
@@ -81,9 +90,9 @@ export component PageSwitcher inherits Rectangle {
         enabled: root.interactive;
         scroll-event(event) => {
             if event.delta-y < 0px || event.delta-x < 0px {
-                root.set-page(Math.min(root.active-page + 1, root.page-count - 1));
+                root.step(1);
             } else if event.delta-y > 0px || event.delta-x > 0px {
-                root.set-page(Math.max(root.active-page - 1, 0));
+                root.step(-1);
             }
             accept
         }
@@ -102,7 +111,7 @@ export component PageSwitcher inherits Rectangle {
             }
 
             Rectangle {
-                x: root.active-page * root.slot-width + (root.slot-width - self.width) / 2;
+                x: root.selected * root.slot-width + (root.slot-width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 width: 28px;
                 height: 18px;
@@ -116,13 +125,13 @@ export component PageSwitcher inherits Rectangle {
                 }
             }
 
-            for destination[index] in root.destinations: Rectangle {
+            for page[index] in root.pages: Rectangle {
                 x: index * root.slot-width;
                 width: root.slot-width;
                 height: parent.height;
                 accessible-role: AccessibleRole.button;
-                accessible-label: destination.label;
-                accessible-action-default => { root.set-page(index); }
+                accessible-label: root.destinations[page].label;
+                accessible-action-default => { root.set-page(page); }
 
                 Rectangle {
                     x: (parent.width - self.width) / 2;
@@ -139,8 +148,8 @@ export component PageSwitcher inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     width: button.pressed ? 11px : 13px;
                     height: self.width;
-                    source: destination.icon;
-                    colorize: root.active-page == index ? destination.accent : #94A3B8;
+                    source: root.destinations[page].icon;
+                    colorize: root.active-page == page ? root.destinations[page].accent : #94A3B8;
                     animate width { duration: root.motion-enabled ? 100ms : 0ms; easing: ease-out; }
                     animate colorize { duration: root.motion-enabled ? 140ms : 0ms; easing: ease-out; }
                 }
@@ -148,7 +157,7 @@ export component PageSwitcher inherits Rectangle {
                 button := TouchArea {
                     enabled: root.has-hover;
                     mouse-cursor: pointer;
-                    clicked => { root.set-page(index); }
+                    clicked => { root.set-page(page); }
                 }
             }
         }

@@ -1,4 +1,4 @@
-//! Native file picker for explicitly requested local lyric imports.
+//! Native file pickers for explicitly requested local file selections.
 
 use std::{ffi::OsString, io, os::windows::ffi::OsStringExt, path::PathBuf};
 use windows_sys::Win32::UI::Controls::Dialogs::{
@@ -6,13 +6,11 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
     OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
 
-/// Opens the Windows file picker on the calling worker and returns the selected LRC path.
-pub fn pick_lrc_file() -> io::Result<Option<PathBuf>> {
+fn pick(filter: &str, title: &str) -> io::Result<Option<PathBuf>> {
     let mut path = vec![0u16; 32_768];
-    let filter: Vec<_> = "Lirik tersinkron (*.lrc)\0*.lrc\0\0"
-        .encode_utf16()
-        .collect();
-    let title: Vec<_> = "Impor lirik untuk lagu ini\0".encode_utf16().collect();
+    let filter: Vec<_> = filter.encode_utf16().collect();
+    let mut title: Vec<_> = title.encode_utf16().collect();
+    title.push(0);
     // The initialized pointers live until the dialog closes on this worker thread.
     let mut options: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     options.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
@@ -42,4 +40,20 @@ pub fn pick_lrc_file() -> io::Result<Option<PathBuf>> {
         .position(|&unit| unit == 0)
         .unwrap_or(path.len());
     Ok(Some(OsString::from_wide(&path[..end]).into()))
+}
+
+/// Opens the Windows file picker for an explicitly requested local file reference.
+pub fn pick_file() -> io::Result<Option<PathBuf>> {
+    pick(
+        "Semua berkas (*.*)\0*.*\0\0",
+        "Tambahkan referensi lokal ke Rak",
+    )
+}
+
+/// Opens the Windows file picker for an explicitly requested LRC import.
+pub fn pick_lrc_file() -> io::Result<Option<PathBuf>> {
+    pick(
+        "Lirik tersinkron (*.lrc)\0*.lrc\0\0",
+        "Impor lirik untuk lagu ini",
+    )
 }

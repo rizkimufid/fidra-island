@@ -1,0 +1,42 @@
+import { Slider } from "std-widgets.slint";
+import { UtilityButton } from "utility_button.slint";
+
+export component ControlPage inherits Rectangle {
+    in property <string> clock;
+    in property <string> title;
+    in property <float> battery;
+    in property <bool> playing;
+    in property <bool> muted;
+    in property <bool> quiet;
+    in property <bool> floating;
+    in property <bool> topbar;
+    in property <float> volume;
+    callback action(int);
+    callback change-volume(float);
+
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 30px; spacing: 12px;
+            Text { text: root.clock; color: white; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.title; color: #bdc9d9; font-size: 12px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            Text { text: "Baterai " + Math.round(Math.clamp(root.battery,0,1)*100) + "%"; color: #a6e4bd; font-size: 11px; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            height: 34px; spacing: 7px;
+            UtilityButton { text: "Sebelumnya"; clicked => { root.action(0); } }
+            UtilityButton { text: root.playing ? "Jeda" : "Putar"; selected: true; clicked => { root.action(1); } }
+            UtilityButton { text: "Berikutnya"; clicked => { root.action(2); } }
+            Slider { minimum: 0; maximum: 100; value: Math.clamp(root.volume,0,1)*100; changed(v) => { root.change-volume(v/100); } }
+            UtilityButton { text: root.muted ? "Bunyikan" : "Bisukan"; clicked => { root.action(3); } }
+        }
+        HorizontalLayout {
+            height: 34px; spacing: 7px;
+            UtilityButton { text: "Mode senyap"; selected: root.quiet; clicked => { root.action(4); } }
+            UtilityButton { text: "Melayang"; selected: root.floating; clicked => { root.action(5); } }
+            UtilityButton { text: "Top Bar"; selected: root.topbar; clicked => { root.action(6); } }
+            UtilityButton { text: "Pengaturan"; clicked => { root.action(7); } }
+            Text { text: "Kontrol cepat untuk media dan desktop"; color: #a4b3c6; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; }
+        }
+    }
+}

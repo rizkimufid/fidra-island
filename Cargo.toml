@@ -6,7 +6,12 @@ rust-version = "1.75"
 description = "A lightweight Windows Dynamic Island media controller with real-time synced lyrics, built with Rust and Slint."
 publish = false
 
+[features]
+ui-test-profile = []
+
 [dependencies]
+qrcodegen = "1.8"
+getrandom = "0.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 kakasi = "0.1.0"
 pinyin = { version = "0.11", default-features = false, features = ["with_tone"] }
@@ -14,10 +19,14 @@ raw-window-handle = "0.6"
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-slint = { version = "1", features = ["raw-window-handle-06"] }
+slint = { version = "1", features = ["raw-window-handle-06", "unstable-winit-030"] }
 ureq = { version = "3.5.2", features = ["json"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Devices_HumanInterfaceDevice",
+    "Win32_System_DataExchange",
+    "Win32_Networking_WinInet",
+    "Win32_System_SystemServices",
+    "Win32_Media_Audio",
     "Win32_Graphics_Dwm",
     "Win32_UI_Accessibility",
     "Win32_UI_Controls",
@@ -36,10 +45,14 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
+arboard = { version = "3", default-features = false }
 windows = { version = "0.61", features = [
     "Foundation",
     "ApplicationModel",
     "Media_Control",
+    "Media_Capture_Frames",
+    "Graphics_Imaging",
+    "Media_SpeechRecognition",
     "Storage_Streams",
     "UI_Notifications",
     "UI_Notifications_Management",

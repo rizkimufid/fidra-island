@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    /// Preferences for the desktop shell, independent of media state.
+    pub desktop: DesktopPrefs,
     /// Whether synced lyrics display is enabled.
     pub lyrics_enabled: bool,
     /// Preferred provider for timestamped lyrics.
@@ -38,9 +40,30 @@ pub struct AppConfig {
     pub location_name: String,
 }
 
+/// Optional desktop behavior. Missing keys keep old config files readable.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesktopPrefs {
+    pub floating: bool,
+    pub top_bar: bool,
+    pub quiet: bool,
+    pub detailed: bool,
+    pub hide_ring: bool,
+    pub reduce_motion: bool,
+    pub onboarded: bool,
+    pub hud: bool,
+    pub manual_location: bool,
+    pub prayer_times: String,
+    pub adhan: String,
+    pub page_order: Vec<i32>,
+    pub last_page: i32,
+    pub hidden_pages: Vec<i32>,
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            desktop: DesktopPrefs::default(),
             lyrics_enabled: false,
             lyrics_source: LyricsSource::Auto,
             notifications_enabled: false,
@@ -59,11 +82,22 @@ impl Default for AppConfig {
 
 /// Returns the default configuration file path (`%APPDATA%\FidraIsland\config.json` on Windows).
 pub fn config_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("FidraIsland").join("config.json")
+    #[cfg(feature = "ui-test-profile")]
+    {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("ui-audit-profile")
+            .join("FidraIsland")
+            .join("config.json")
+    }
+    #[cfg(not(feature = "ui-test-profile"))]
+    {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .unwrap_or_else(|| PathBuf::from("."));
+        base.join("FidraIsland").join("config.json")
+    }
 }
 
 /// Loads [`AppConfig`] from the default path, falling back to defaults on missing or invalid files.
@@ -79,9 +113,49 @@ pub fn load_from(path: &Path) -> AppConfig {
     }
 }
 
-/// Saves [`AppConfig`] to the default path.
+type WriteJob = Box<dyn FnOnce() + Send>;
+
+fn writer() -> &'static std::sync::mpsc::Sender<WriteJob> {
+    static QUEUE: std::sync::OnceLock<std::sync::mpsc::Sender<WriteJob>> =
+        std::sync::OnceLock::new();
+    QUEUE.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<WriteJob>();
+        std::thread::spawn(move || {
+            for job in rx {
+                job();
+            }
+        });
+        tx
+    })
+}
+
+/// Queue ordered writes without waiting for disk access on the UI thread.
+pub(crate) fn enqueue(job: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    writer()
+        .send(Box::new(job))
+        .map_err(|_| std::io::ErrorKind::BrokenPipe.into())
+}
+
+/// Wait for previously queued preferences and timer saves after the event loop exits.
+pub(crate) fn flush() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    if enqueue(move || {
+        let _ = tx.send(());
+    })
+    .is_ok()
+    {
+        let _ = rx.recv();
+    }
+}
+
+/// Queue a snapshot of the current preferences for atomic persistence.
 pub fn save(config: &AppConfig) -> std::io::Result<()> {
-    save_to(&config_path(), config)
+    let config = config.clone();
+    enqueue(move || {
+        if let Err(e) = save_to(&config_path(), &config) {
+            crate::logging::warn("config", format!("Cannot write settings: {e}"));
+        }
+    })
 }
 
 /// Atomically writes [`AppConfig`] to `path` (creates parent directories if needed).
@@ -97,8 +171,14 @@ pub(crate) fn write_json(path: &Path, data: &impl Serialize) -> std::io::Result<
     let json = serde_json::to_string_pretty(data)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp_path = path.with_extension("json.tmp");
-    fs::write(&tmp_path, json)?;
-    fs::rename(&tmp_path, path)?;
+    if let Err(error) = fs::write(&tmp_path, json) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(error);
+    }
+    if let Err(error) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -106,11 +186,28 @@ pub(crate) fn write_json(path: &Path, data: &impl Serialize) -> std::io::Result<
 mod tests {
     use super::*;
 
+    #[cfg(feature = "ui-test-profile")]
+    #[test]
+    fn ui_test_profile_uses_an_isolated_repository_path() {
+        assert_eq!(
+            config_path(),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("target")
+                .join("ui-audit-profile")
+                .join("FidraIsland")
+                .join("config.json")
+        );
+    }
+
     #[test]
     fn roundtrip_save_and_load_config() {
         let dir = std::env::temp_dir().join(format!("fidra_cfg_test_{}", std::process::id()));
         let path = dir.join("config.json");
         let original = AppConfig {
+            desktop: DesktopPrefs {
+                floating: true,
+                ..Default::default()
+            },
             lyrics_enabled: true,
             lyrics_source: LyricsSource::NetEase,
             notifications_enabled: true,
@@ -146,6 +243,19 @@ mod tests {
         assert!(!loaded.launch_at_startup);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_atomic_rename_removes_temporary_file() {
+        let dir = std::env::temp_dir().join(format!("fidra_cfg_failure_{}", std::process::id()));
+        let path = dir.join("daily.json");
+        fs::create_dir_all(&path).expect("create blocking destination directory");
+
+        assert!(write_json(&path, &AppConfig::default()).is_err());
+        assert!(!path.with_extension("json.tmp").exists());
+
+        fs::remove_dir(&path).expect("remove destination directory");
+        fs::remove_dir(&dir).expect("remove test directory");
     }
 
     #[test]

@@ -1,0 +1,48 @@
+export component DesktopWidget inherits Window {
+    in property <string> heading;
+    in property <bool> large;
+    in property <bool> light;
+    in property <bool> locked;
+    in property <bool> pinned;
+    in property <int> strength;
+    in property <string> result;
+    in property <image> photo;
+    in property <bool> has-photo;
+    pure callback read-value() -> string;
+    callback shift(float, float);
+    callback placed();
+
+    title: "Fidra · " + root.heading;
+    width: large ? 296px : 218px;
+    height: large ? 158px : 114px;
+    background: transparent;
+    no-frame: true;
+    always-on-top: pinned;
+    default-font-family: "Plus Jakarta Sans";
+    Rectangle {
+        width: 100%; height: 100%;
+        background: root.light ? #f3f7ff : #10131b;
+        opacity: Math.clamp(root.strength / 100, 0.4, 1.0);
+        border-radius: 18px; clip: true;
+        if root.has-photo: Image { width: 100%; height: 100%; source: root.photo; image-fit: cover; }
+        if !root.has-photo: Text {
+            x: 16px; y: 12px; text: root.heading; color: root.light ? #235898 : #8ecbff;
+            font-size: 12px; font-weight: 700;
+        }
+        if !root.has-photo: Text {
+            x: 16px; y: 31px; width: parent.width - 32px; height: parent.height - 42px;
+            text: root.result != "" ? root.result : root.read-value();
+            font-size: self.text.character-count <= 9 ? (root.large ? 42px : 31px) : (root.large ? 20px : 15px);
+            font-weight: 700; vertical-alignment: center; wrap: word-wrap; overflow: elide;
+            color: root.light ? #151929 : #f4f7ff;
+        }
+        drag := TouchArea {
+            enabled: !root.locked;
+            mouse-cursor: move;
+            moved => {
+                if self.pressed { root.shift((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px); }
+            }
+            pointer-event(e) => { if e.kind == PointerEventKind.up { root.placed(); } }
+        }
+    }
+}

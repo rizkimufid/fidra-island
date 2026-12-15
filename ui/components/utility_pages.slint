@@ -1,0 +1,70 @@
+import { TimerPage } from "timer_page.slint";
+import { NotificationCenter } from "notification_center.slint";
+import { PrayerCard } from "prayer_card.slint";
+import { CarouselPage } from "carousel_page.slint";
+import { PrayerRow, NotificationRow, TimerAction, TimerView } from "types.slint";
+
+export component UtilityPages inherits Rectangle {
+    in property <bool> expanded;
+    in property <int> expanded-page;
+    in property <bool> carousel-motion-enabled;
+    in property <string> prayer-name;
+    in property <bool> prayer-alert;
+    in property <int> prayer-remaining;
+    in property <float> interval-progress;
+    in property <float> day-progress;
+    in property <string> prayer-location;
+    in property <string> prayer-timezone;
+    in property <bool> prayer-locating;
+    in property <[PrayerRow]> prayer-schedule;
+    in property <[NotificationRow]> notification-rows;
+    in property <int> notification-count;
+    in property <TimerView> timer-view;
+    callback timer-action(TimerAction);
+    callback clear-notifications();
+    callback relocate-prayer();
+    CarouselPage {
+        page-index: 1;
+        width: 100%;
+        height: 100%;
+        active-page: root.expanded-page;
+        motion-enabled: root.carousel-motion-enabled;
+        prayer-comp := PrayerCard {
+            width: 100%;
+            height: 100%;
+            prayer-name: root.prayer-name;
+            remaining: root.prayer-remaining;
+            live: root.expanded && root.expanded-page == 1;
+            interval-progress: root.interval-progress;
+            day-progress: root.day-progress;
+            prayer-alert: root.prayer-alert;
+            prayer-location: root.prayer-location;
+            prayer-timezone: root.prayer-timezone;
+            is-locating: root.prayer-locating;
+            schedule: root.prayer-schedule;
+            relocate => {
+                root.relocate-prayer();
+            }
+        }
+    }
+    CarouselPage {
+        page-index: 2;
+        width: 100%;
+        height: 100%;
+        active-page: root.expanded-page;
+        motion-enabled: root.carousel-motion-enabled;
+        NotificationCenter {
+            width: 100%; height: 100%;
+            rows: root.notification-rows;
+            count: root.notification-count;
+            clear => { root.clear-notifications(); }
+        }
+    }
+    CarouselPage {
+        page-index: 3;
+        width: 100%; height: 100%;
+        active-page: root.expanded-page;
+        motion-enabled: root.carousel-motion-enabled;
+        TimerPage { width: 100%; height: 100%; value: root.timer-view; action(action) => { root.timer-action(action); } }
+    }
+}

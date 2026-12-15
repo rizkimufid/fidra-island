@@ -41,6 +41,10 @@ pub struct PrayerStatus {
     pub countdown_str: String,
     /// Total seconds remaining until the next prayer.
     pub seconds_remaining: u32,
+    /// Fraction of the current interval completed, including the overnight interval.
+    pub interval_progress: f32,
+    /// Normalized position from dawn to the last prayer of the day.
+    pub day_progress: f32,
     /// Whether an adhan/alert should trigger (within 120s of arrival).
     pub is_alert: bool,
 }
@@ -142,7 +146,10 @@ pub struct PrayerScheduleItem {
 }
 
 /// Resolves current prayer status and full daily schedule for UI presentation.
-pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerScheduleItem>) {
+pub fn get_current_prayer_status(
+    loc: GeoLocation,
+    manual: &str,
+) -> (PrayerStatus, Vec<PrayerScheduleItem>) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -158,7 +165,8 @@ pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerS
     let days_since_epoch = (now as f64 + loc.timezone_offset * 3600.0) / 86400.0;
     let (year, month, day) = civil_from_days(days_since_epoch as i64);
 
-    let prayers = calculate_prayer_times(year, month, day, loc);
+    let prayers =
+        parse_schedule(manual).unwrap_or_else(|| calculate_prayer_times(year, month, day, loc));
 
     let schedule = [
         ("Subuh", prayers.fajr),
@@ -202,7 +210,14 @@ pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerS
     let next_m = (next_secs % 3600) / 60;
     let next_time_str = format!("{next_h:02}:{next_m:02}");
 
+    let start = schedule[current_idx].1;
+    let elapsed = (current_frac - start).rem_euclid(24.0);
+    let interval = (next_time - start).rem_euclid(24.0).max(1.0 / 3600.0);
     let status = PrayerStatus {
+        interval_progress: (elapsed / interval).clamp(0.0, 1.0) as f32,
+        day_progress: ((current_frac - prayers.fajr)
+            / (prayers.isha - prayers.fajr).max(1.0 / 3600.0))
+        .clamp(0.0, 1.0) as f32,
         current_name: curr_name.to_string(),
         next_name: next_name.to_string(),
         next_time_str,
@@ -227,6 +242,48 @@ pub fn get_current_prayer_status(loc: GeoLocation) -> (PrayerStatus, Vec<PrayerS
         .collect();
 
     (status, schedule_items)
+}
+
+/// Parses six ascending local times, including sunrise.
+pub fn parse_schedule(value: &str) -> Option<PrayerTimes> {
+    let mut times = [0u32; 6];
+    let mut parts = value.split_whitespace();
+    for time in &mut times {
+        let (h, m) = parts.next()?.split_once(':')?;
+        if h.len() != 2 || m.len() != 2 || !h.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
+        if h >= 24 || m >= 60 {
+            return None;
+        }
+        *time = h * 60 + m;
+    }
+    if parts.next().is_some() || times.windows(2).any(|p| p[0] >= p[1]) {
+        return None;
+    }
+    let [fajr, sunrise, dhuhr, asr, maghrib, isha] = times.map(|m| m as f64 / 60.0);
+    Some(PrayerTimes {
+        fajr,
+        sunrise,
+        dhuhr,
+        asr,
+        maghrib,
+        isha,
+    })
+}
+
+#[test]
+fn manual_schedule_requires_six_ordered_times() {
+    assert!(parse_schedule("04:30 05:45 12:00 15:15 18:00 19:15").is_some());
+    for bad in [
+        "",
+        "04:00",
+        "05:00 04:00 12:00 15:00 18:00 19:00",
+        "04:00 05:00 12:00 15:00 18:00 24:00",
+    ] {
+        assert!(parse_schedule(bad).is_none());
+    }
 }
 
 fn hour_angle(lat: f64, decl: f64, alt: f64) -> f64 {
@@ -280,7 +337,7 @@ mod tests {
     #[test]
     fn test_current_prayer_status() {
         let loc = GeoLocation::default();
-        let (status, schedule) = get_current_prayer_status(loc);
+        let (status, schedule) = get_current_prayer_status(loc, "");
         assert!(!status.current_name.is_empty());
         assert!(!status.next_name.is_empty());
         assert!(!status.countdown_str.is_empty());

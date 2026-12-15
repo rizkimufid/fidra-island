@@ -1,0 +1,37 @@
+import { Button } from "std-widgets.slint";
+export global PageCatalog {
+    pure callback index-of([int],int) -> int;
+    pure callback contains([int],int) -> bool;
+    public pure function name(id:int) -> string {
+        return id == 0 ? "Musik" : id == 1 ? "Jadwal salat" : id == 2 ? "Notifikasi" : id == 3 ? "Waktu" : id == 4 ? "Agenda" : id == 5 ? "Catatan" : id == 6 ? "Air minum" : id == 7 ? "Rak & clipboard" : id == 8 ? "Pusat kontrol" : id == 9 ? "Widget" : id == 10 ? "Dock" : "";
+    }
+}
+export component FeatureMenu inherits Rectangle {
+    in property <[int]> pages;
+    callback choose(int);
+    callback close();
+    callback preferences();
+    background: #09090b;
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 28px;
+            Text { text: "Fitur notch"; color: white; font-size: 14px; font-weight: 700; }
+            Button { text: "Pengaturan"; clicked => { root.preferences(); } }
+            Button { text: "Kembali"; clicked => { root.close(); } }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            for row in [0, 1, 2]: HorizontalLayout {
+                spacing: 4px;
+                for column in [0, 1, 2, 3]: Button {
+                    property <int> index: row * 4 + column;
+                    width: 136px; height: 36px;
+                    visible: self.index < root.pages.length;
+                    text: self.index < root.pages.length ? PageCatalog.name(root.pages[self.index]) : "";
+                    clicked => { if self.index < root.pages.length { root.choose(root.pages[self.index]); } }
+                }
+            }
+        }
+    }
+}

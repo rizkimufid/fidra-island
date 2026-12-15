@@ -4,6 +4,14 @@ use super::{SystemStatus, TrayAction};
 use std::path::Path;
 use std::sync::mpsc;
 
+/// Reports that the local file picker is unavailable on this platform.
+pub fn pick_file() -> std::io::Result<Option<std::path::PathBuf>> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Pemilih berkas tersedia di Windows.",
+    ))
+}
+
 /// Reports that the Windows LRC picker is unavailable on this platform.
 pub fn pick_lrc_file() -> std::io::Result<Option<std::path::PathBuf>> {
     Err(std::io::Error::new(

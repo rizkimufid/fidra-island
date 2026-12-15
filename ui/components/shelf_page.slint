@@ -1,0 +1,157 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { UtilityButton } from "utility_button.slint";
+
+export global ShelfState {
+    in property <[string]> files;
+    in property <[string]> clips;
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <int> add-saved;
+    in property <bool> recording;
+    in property <string> message;
+    in property <image> code;
+    in property <string> link;
+    in property <string> incoming;
+    in property <bool> sharing;
+    in property <image> frame;
+    in property <int> device;
+    in-out property <string> transcript;
+    callback add-file(string) -> bool;
+    callback pick-file();
+    callback remove-file(int);
+    callback copy-text(string);
+    callback toggle-recording();
+    callback clear-history();
+    callback toggle-transfer();
+    callback answer-transfer(bool);
+    callback stop-tools();
+    callback start-device(int);
+}
+
+export component ShelfPage inherits Rectangle {
+    in-out property <int> tab;
+    out property <bool> editing: root.field-focused || ShelfState.busy;
+    private property <string> path;
+    private property <int> saved-count: ShelfState.add-saved;
+    private property <bool> field-focused;
+    function select-tab(value:int) {
+        if (root.tab == 2 || root.tab == 3) && root.tab != value { ShelfState.stop-tools(); }
+        root.tab = value;
+    }
+    changed saved-count => { root.path = ""; }
+    changed tab => { root.field-focused = false; }
+    changed visible => {
+        if !root.visible {
+            root.field-focused = false;
+            ShelfState.stop-tools();
+        }
+    }
+    VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            height: 25px; spacing: 6px;
+            Text {
+                text: root.tab == 0 ? "Rak berkas" : root.tab == 1 ? "Clipboard" : root.tab == 2 ? "Transfer ponsel" : "Cermin & dikte";
+                color: white; font-size: 15px; font-weight: 700;
+                vertical-alignment: center; horizontal-stretch: 1;
+            }
+            UtilityButton { text: "Berkas"; selected: root.tab == 0; clicked => { root.select-tab(0); } }
+            UtilityButton { text: "Clipboard"; selected: root.tab == 1; clicked => { root.select-tab(1); } }
+            UtilityButton { text: "Transfer"; selected: root.tab == 2; clicked => { root.select-tab(2); } }
+            UtilityButton { text: "Cermin"; selected: root.tab == 3; clicked => { root.select-tab(3); } }
+        }
+        if root.tab == 0: HorizontalLayout {
+            height: 30px; spacing: 5px;
+            entry := LineEdit {
+                text <=> root.path; enabled: ShelfState.ready && !ShelfState.busy;
+                placeholder-text: "Lokasi berkas di PC";
+                changed has-focus => { root.field-focused = self.has-focus; }
+                accepted => { ShelfState.add-file(root.path); }
+            }
+            UtilityButton {
+                text: ShelfState.busy ? "Menyimpan…" : "Tambah";
+                selected: true; enabled: ShelfState.ready && !ShelfState.busy && root.path != "";
+                clicked => { ShelfState.add-file(root.path); }
+            }
+            UtilityButton {
+                text: "Pilih"; enabled: ShelfState.ready && !ShelfState.busy;
+                clicked => { ShelfState.pick-file(); }
+            }
+        }
+        if root.tab == 1: HorizontalLayout {
+            height: 29px; spacing: 6px;
+            UtilityButton {
+                text: ShelfState.recording ? "Matikan riwayat" : "Aktifkan riwayat";
+                selected: ShelfState.recording; clicked => { ShelfState.toggle-recording(); }
+            }
+            UtilityButton { text: "Bersihkan"; clicked => { ShelfState.clear-history(); } }
+            Text {
+                text: "Menangkap semua teks, termasuk sensitif — hanya di memori"; color: #a4b3c6; font-size: 10px;
+                vertical-alignment: center; horizontal-stretch: 1;
+            }
+        }
+        if root.tab == 0 || root.tab == 1: Rectangle {
+            vertical-stretch: 1; clip: true;
+            background: #11141bdd; border-color: #343b49; border-width: 1px; border-radius: 9px;
+            if (root.tab == 0 ? ShelfState.files.length : ShelfState.clips.length) == 0: Text {
+                text: root.tab == 0 ? "Berkas disimpan sebagai referensi lokal; berkas asli tidak dipindahkan." : ShelfState.recording ? "Salin teks untuk mulai membuat riwayat." : "Aktifkan riwayat untuk merekam teks yang disalin.";
+                color: #a4b3c6; font-size: 11px; wrap: word-wrap;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            ListView {
+                for item[i] in (root.tab == 0 ? ShelfState.files : ShelfState.clips): Rectangle {
+                    height: 31px;
+                    HorizontalLayout {
+                        spacing: 5px; padding-left: 7px; padding-right: 5px;
+                        Text { text: item; color: #e3eaf4; font-size: 10px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                        UtilityButton {
+                            text: root.tab == 0 ? "Salin lokasi" : "Salin";
+                            clicked => { ShelfState.copy-text(item); }
+                        }
+                        if root.tab == 0: UtilityButton {
+                            text: "Lepas"; enabled: !ShelfState.busy;
+                            clicked => { ShelfState.remove-file(i); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.tab == 0 || root.tab == 1: HorizontalLayout {
+            height: 20px; spacing: 5px;
+            Text { text: ShelfState.message; color: #9bcaff; font-size: 10px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        if root.tab == 2: HorizontalLayout {
+            spacing: 8px;
+            Image { source: ShelfState.code; width: 105px; height: 105px; image-fit: contain; }
+            VerticalLayout {
+                spacing: 5px;
+                Text {
+                    text: "Satu berkas, maks. 16 MiB; sesi 5 menit. HTTP tanpa enkripsi, gunakan Wi-Fi privat tepercaya.";
+                    color: #f1bf88; font-size: 10px; wrap: word-wrap; vertical-stretch: 1;
+                }
+                Text { text: ShelfState.link; color: #9bcaff; font-size: 9px; overflow: elide; }
+                Text { text: ShelfState.incoming; color: white; font-size: 10px; overflow: elide; }
+                HorizontalLayout {
+                    UtilityButton { text: ShelfState.sharing ? "Akhiri" : "Mulai"; selected: true; clicked => { ShelfState.toggle-transfer(); } }
+                    if ShelfState.incoming != "": UtilityButton { text: "Terima"; clicked => { ShelfState.answer-transfer(true); } }
+                    if ShelfState.incoming != "": UtilityButton { text: "Tolak"; clicked => { ShelfState.answer-transfer(false); } }
+                }
+                Text { text: ShelfState.message; color: #9bcaff; font-size: 9px; overflow: elide; }
+            }
+        }
+        if root.tab == 3: HorizontalLayout {
+            spacing: 8px;
+            Image { source: ShelfState.frame; width: 160px; height: 100px; image-fit: contain; }
+            VerticalLayout {
+                spacing: 5px;
+                Text { text: "Pratinjau kamera lokal dan dikte satu ucapan. Izin Windows diminta saat dipakai."; color: #c0ccda; font-size: 10px; wrap: word-wrap; vertical-stretch: 1; }
+                HorizontalLayout {
+                    UtilityButton { text: ShelfState.device == 1 ? "Menghentikan…" : "Cermin"; enabled: ShelfState.device == 0; clicked => { ShelfState.start-device(1); } }
+                    UtilityButton { text: ShelfState.device == 2 ? "Mendengarkan…" : "Dikte"; enabled: ShelfState.device == 0; clicked => { ShelfState.start-device(2); } }
+                    if ShelfState.device != 0: UtilityButton { text: "Hentikan"; clicked => { ShelfState.start-device(0); } }
+                }
+                Text { text: ShelfState.transcript != "" ? ShelfState.transcript : ShelfState.message; color: #9bcaff; font-size: 9px; overflow: elide; }
+            }
+        }
+    }
+}

@@ -1,23 +1,57 @@
+export { StatusBar, ControlCenter } from "components/control_center.slint";
+import { DailyDrink, DailyTask } from "components/daily.slint";
+export { DailyTask, DailyDrink } from "components/daily.slint";
+export { DockWindow } from "components/dock.slint"; export { DockState } from "components/dock_page.slint";
+export { DesktopWidget } from "components/desktop_widget.slint"; export { WidgetState } from "components/widget_page.slint";
+import { ActivityPages } from "components/activity_pages.slint";
+import { FeatureMenu, PageCatalog } from "components/feature_menu.slint";
+import { Ambience } from "components/ambience.slint";
+import { MediaPanels } from "components/media_panels.slint";
+export { Preferences } from "components/preferences.slint"; export { ShelfState } from "components/shelf_page.slint";
+export { PageCatalog }
 import { NotchShell } from "components/ear_flares.slint";
 import { CompactLayer } from "components/compact_layer.slint";
 import { PlayerColumn } from "components/player_column.slint";
-import { SourcePicker } from "components/source_picker.slint";
 import { LyricsColumn } from "components/lyrics_column.slint";
-import { PrayerCard } from "components/prayer_card.slint";
+import { UtilityPages } from "components/utility_pages.slint";
 import { CarouselPage } from "components/carousel_page.slint";
 import { PageSwitcher } from "components/page_switcher.slint";
 import { IslandHeader } from "components/island_header.slint";
-import { LyricsSourcePicker } from "components/lyrics_source_picker.slint";
-import { SettingsLayer } from "components/settings_layer.slint";
-import { TimerPage } from "components/timer_page.slint";
 import { NotificationBanner } from "components/notification_banner.slint";
-import { NotificationCenter } from "components/notification_center.slint";
 import { LyricRow, PrayerRow, NotificationRow, MediaSourceRow, TimerAction, TimerView } from "components/types.slint";
 import "../assets/fonts/PlusJakartaSans-Regular.ttf"; import "../assets/fonts/PlusJakartaSans-Bold.ttf";
 import "../assets/fonts/LINESeedJP-Regular.ttf"; import "../assets/fonts/LINESeedJP-Bold.ttf";
 export { LyricRow, PrayerRow, NotificationRow, MediaSourceRow, TimerAction, TimerView }
 export component MainWindow inherits Window {
     title: "Fidra Island";
+    in property <bool> floating;
+    in property <bool> quiet-mode;
+    in property <bool> detailed;
+    in property <bool> hide-ring;
+    in property <string> hud;
+    in property <[DailyTask]> agenda-tasks;
+    in property <string> agenda-today;
+    in property <string> agenda-status;
+    in property <bool> agenda-ready;
+    in property <bool> agenda-busy;
+    in property <int> agenda-saved;
+    in property <string> daily-notes; in property <string> daily-task-summary;
+    in property <int> daily-water-total;
+    in property <int> daily-water-goal;
+    in property <bool> daily-reminder;
+    in property <[DailyDrink]> daily-water-history;
+    callback agenda-add(string,string) -> bool;
+    callback agenda-change(int,bool);
+    callback daily-save-note(string) -> bool;
+    callback daily-drink(int) -> bool;
+    callback daily-set-goal(int) -> bool;
+    callback daily-toggle-reminder() -> bool;
+    callback control-action(int); callback control-volume(float); callback expansion-changed(bool);
+    in-out property <bool> menu-open; out property <bool> interaction-active: root.menu-open || activity-pages.editing;
+    callback interaction-changed(bool); callback desktop(); changed interaction-active => { root.interaction-changed(root.interaction-active); }
+    callback city-changed(string); changed prayer-location => { root.city-changed(root.prayer-location); }
+    private property <bool> clock-only: !root.detailed && !root.prayer-alert && !root.is-playing;
+    private property <length> gap: root.floating ? 10px : 0px;
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -35,7 +69,7 @@ export component MainWindow inherits Window {
     in property <[MediaSourceRow]> media-sources;
     in property <int> selected-source-id: 0;
     in property <string> media-source-label: "Auto"; in property <bool> media-source-available: false;
-    in property <float> volume-level: 0.0; in property <bool> volume-muted: false;
+    in property <float> volume-level: 0.0; in property <bool> volume-muted: false; in-out property <bool> top-bar-enabled: false;
     private property <int> settings-page: 0;
     private property <bool> media-settings-open: root.settings-page == 1;
     private property <bool> lyrics-settings-open: root.settings-page == 2;
@@ -70,6 +104,9 @@ export component MainWindow inherits Window {
     in property <float> eq-bar4: 3.0;
     in-out property <length> lyric-width: 310px;
     in-out property <bool> prayer-enabled: true;
+    in property <int> prayer-remaining;
+    in property <float> interval-progress;
+    in property <float> day-progress;
     in-out property <string> prayer-name: "";
     in-out property <string> prayer-countdown: "";
     in-out property <bool> prayer-alert: false;
@@ -77,6 +114,7 @@ export component MainWindow inherits Window {
     in-out property <string> prayer-timezone: "Waktu Indonesia Barat";
     in-out property <bool> prayer-locating: false;
     in property <[PrayerRow]> prayer-schedule: [];
+    in property <[int]> pages: [0,1,2,3,4,5,6];
     in-out property <int> expanded-page: 0;
     in property <bool> carousel-motion-enabled: true;
     in-out property <bool> is-window-maximized: false;
@@ -85,7 +123,7 @@ export component MainWindow inherits Window {
     in-out property <string> notification-message: "";
     in-out property <[NotificationRow]> notification-rows;
     in-out property <int> notification-count: 0;
-    property <bool> tuck-eligible: root.is-window-maximized && !root.lyrics-enabled && !root.prayer-alert && !root.notification-active;
+    property <bool> tuck-eligible: !root.floating && root.hud == "" && root.is-window-maximized && !root.lyrics-enabled && !root.prayer-alert && !root.notification-active;
     out property <bool> is-tucked: !root.is-expanded && root.tuck-eligible;
     in property <color> ambient-color: #38BDF8;
     callback toggle-playback(); callback skip-next();
@@ -109,14 +147,13 @@ export component MainWindow inherits Window {
     callback hover-changed(bool);
     callback clear-notifications();
     out property <bool> is-mouse-inside:
-        root.settings-open
+        root.settings-open || root.interaction-active
         || expand-hover-guard.has-hover
         || island-touch.has-hover
         || expanded-touch.has-hover
         || compact-comp.has-hover
         || player-comp.has-hover
         || lyrics-comp.has-hover
-        || prayer-comp.has-hover
         || top-toolbar.has-hover
         || page-switcher.has-hover;
     changed is-mouse-inside => { root.hover-changed(self.is-mouse-inside); }
@@ -124,20 +161,23 @@ export component MainWindow inherits Window {
         if (root.media-settings-open != (page == 1)) { root.volume-panel-open(page == 1); }
         root.settings-page = page;
     }
-    changed is-expanded => { if !root.is-expanded { root.show-settings(0); } }
+    changed is-expanded => {
+        root.expansion-changed(root.is-expanded);
+        if !root.is-expanded { root.show-settings(0); root.menu-open = false; }
+    }
     changed expanded-page => { if root.expanded-page != 0 { root.show-settings(0); } }
     changed lyrics-enabled => { if !root.lyrics-enabled && root.lyrics-settings-open { root.show-settings(0); } }
     in-out property <length> target-island-width: is-expanded
-        ? ((expanded-page != 0 || lyrics-enabled || media-settings-open) ? 610px : 320px)
+        ? root.menu-open ? 610px : expanded-page == 1 ? 448px : ((expanded-page != 0 || lyrics-enabled || media-settings-open) ? 610px : 320px)
         : (is-tucked
         ? 96px
-        : (notification-active ? 340px : show-lyrics
+        : (root.hud != "" ? 290px : notification-active ? 340px : show-lyrics
         ? Math.clamp(lyric-width, 280px, 420px)
-        : (compact-comp.has-hover ? 310px : 290px)));
+        : root.clock-only ? 188px : (compact-comp.has-hover ? 310px : 290px)));
     in-out property <length> current-island-width: target-island-width;
     changed current-island-width => { root.island-width-changed(Math.round(self.current-island-width / 1px)); }
     animate current-island-width {
-        duration: is-expanded ? 350ms : 340ms;
+        duration: !root.carousel-motion-enabled ? 0ms : is-expanded ? 350ms : 340ms;
         easing: cubic-bezier(0.34, 1.40, 0.64, 1.0);
     }
     private property <length> expanded-height: 184px;
@@ -149,7 +189,7 @@ export component MainWindow inherits Window {
     in-out property <length> current-flare-size: is-tucked ? 22px : 14px;
     in-out property <length> current-corner-radius: is-expanded ? 26px : (is-tucked ? 8px : 19px);
     animate current-island-height, current-flare-size, current-corner-radius {
-        duration: is-expanded ? 310ms : 300ms;
+        duration: !root.carousel-motion-enabled ? 0ms : is-expanded ? 310ms : 300ms;
         easing: is-tucked ? cubic-bezier(0.34, 1.24, 0.64, 1.0) : cubic-bezier(0.34, 1.36, 0.64, 1.0);
     }
     in-out property <float> current-tuck-morph: is-tucked ? 1.0 : 0.0;
@@ -159,18 +199,24 @@ export component MainWindow inherits Window {
     }
     expand-hover-guard := TouchArea {
         x: (parent.width - self.width) / 2;
-        y: 0px;
+        y: root.gap;
         width: root.is-expanded ? root.target-island-width : 0px;
         height: root.is-expanded ? root.expanded-height : 0px;
         enabled: root.is-expanded;
     }
     island-wrapper := Rectangle {
         x: (parent.width - self.width) / 2;
-        y: 0px;
+        y: root.gap;
         width: current-island-width + (current-flare-size * 2);
         height: root.shell-height + 12px;
         background: transparent;
-        NotchShell {
+        if root.floating: Rectangle {
+            x: root.current-flare-size; y: 0px;
+            width: root.current-island-width; height: root.shell-height;
+            border-radius: root.current-corner-radius; background: #000;
+            clip: true;
+        }
+        if !root.floating: NotchShell {
             x: 0px;
             y: 0px;
             width: parent.width;
@@ -190,42 +236,7 @@ export component MainWindow inherits Window {
             border-bottom-right-radius: current-corner-radius;
             background: transparent;
             clip: true;
-            Rectangle {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                opacity: is-expanded ? (has-album-art ? 0.18 : 0.08) : 0.0;
-                background: @radial-gradient(circle, root.ambient-color 0%, transparent 80%);
-                animate opacity {
-                    duration: 500ms;
-                    easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-                }
-            }
-            Rectangle {
-                x: 10px;
-                y: 10px;
-                width: 140px;
-                height: 140px;
-                opacity: is-expanded ? (has-album-art ? 0.35 : 0.10) : 0.0;
-                background: @radial-gradient(circle, root.ambient-color 0%, transparent 70%);
-                animate opacity {
-                    duration: 400ms;
-                    easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-                }
-            }
-            Rectangle {
-                x: (parent.width - self.width) / 2;
-                y: 12px;
-                width: 72%;
-                height: 1px;
-                opacity: is-expanded ? 0.55 : 0.0;
-                background: @linear-gradient(90deg, transparent 5%, #FFFFFF2E 30%, #FFFFFF40 50%, #FFFFFF2E 70%, transparent 95%);
-                animate opacity {
-                    duration: 240ms;
-                    easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-                }
-            }
+            Ambience { width: 100%; height: 100%; expanded: root.is-expanded && root.expanded-page == 0 && !root.floating; art: root.has-album-art; tint: root.ambient-color; }
             island-touch := TouchArea {
                 width: 100%;
                 height: 100%;
@@ -247,6 +258,9 @@ export component MainWindow inherits Window {
                     height: 100%;
                     is-expanded: root.is-expanded;
                     is-tucked: root.tuck-eligible;
+                    clock-only: root.clock-only;
+                    hide-ring: root.hide-ring;
+                    hud: root.hud;
                     show-lyrics: root.show-lyrics;
                     track-title: root.track-title;
                     current-lyric-line: root.current-lyric-line;
@@ -268,7 +282,7 @@ export component MainWindow inherits Window {
                     notification-message: root.notification-message;
                     ambient-color: root.ambient-color;
                     toggle-expanded => {
-                        if root.notification-active {
+                        if root.notification-active && PageCatalog.contains(root.pages, 2) {
                             root.expanded-page = 2;
                             root.page-changed(2);
                         }
@@ -291,18 +305,17 @@ export component MainWindow inherits Window {
                     width: 100%;
                     height: 100%;
                     scroll-event(event) => {
-                        if root.settings-open { return reject; }
+                        if root.settings-open || root.expanded-page == 4 || root.menu-open { return reject; }
                         if event.delta-y < 0px || event.delta-x < 0px {
-                            root.expanded-page = Math.min(root.expanded-page + 1, page-switcher.page-count - 1);
-                            root.page-changed(root.expanded-page);
+                            page-switcher.step(1);
                         } else if event.delta-y > 0px || event.delta-x > 0px {
-                            root.expanded-page = Math.max(root.expanded-page - 1, 0);
-                            root.page-changed(root.expanded-page);
+                            page-switcher.step(-1);
                         }
                         accept
                     }
                 }
                 top-toolbar := IslandHeader {
+                    desktop => { root.menu-open = !root.menu-open; }
                     x: 16px;
                     y: root.is-expanded ? 7px : -4px;
                     width: parent.width - 32px;
@@ -385,87 +398,82 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
-                    CarouselPage {
-                        page-index: 1;
-                        width: 100%;
-                        height: 100%;
-                        active-page: root.expanded-page;
-                        motion-enabled: root.carousel-motion-enabled;
-                        prayer-comp := PrayerCard {
-                            width: 100%;
-                            height: 100%;
-                            prayer-name: root.prayer-name;
-                            prayer-countdown: root.prayer-countdown;
-                            prayer-alert: root.prayer-alert;
-                            prayer-location: root.prayer-location;
-                            prayer-timezone: root.prayer-timezone;
-                            is-locating: root.prayer-locating;
-                            schedule: root.prayer-schedule;
-                            relocate => {
-                                root.relocate-prayer();
-                            }
-                        }
+                    activity-pages := ActivityPages {
+                        x: 0px; y: 0px; width: 100%; height: 100%;
+                        page: root.expanded-page; menu-open: root.menu-open; tasks: root.agenda-tasks; today: root.agenda-today; status: root.agenda-status;
+                        ready: root.agenda-ready; busy: root.agenda-busy; saved: root.agenda-saved; notes: root.daily-notes; water-total: root.daily-water-total; water-goal: root.daily-water-goal;
+                        reminder: root.daily-reminder; water-history: root.daily-water-history;
+                        clock: root.current-time-str; track-title: root.track-title; battery: root.battery-level; playing: root.is-playing; muted: root.volume-muted; quiet: root.quiet-mode;
+                        floating: root.floating; topbar: root.top-bar-enabled; volume: root.volume-level;
+                        add-task(title,date) => { return root.agenda-add(title,date); }
+                        change-task(id,remove) => { root.agenda-change(id,remove); }
+                        save-note(text) => { return root.daily-save-note(text); }
+                        drink(amount) => { return root.daily-drink(amount); }
+                        set-goal(amount) => { return root.daily-set-goal(amount); }
+                        toggle-reminder => { return root.daily-toggle-reminder(); }
+                        control-action(id) => { root.control-action(id); } control-volume(value) => { root.control-volume(value); }
                     }
-                    CarouselPage {
-                        page-index: 2;
-                        width: 100%;
-                        height: 100%;
-                        active-page: root.expanded-page;
-                        motion-enabled: root.carousel-motion-enabled;
-                        NotificationCenter {
-                            width: 100%; height: 100%;
-                            rows: root.notification-rows;
-                            count: root.notification-count;
-                            clear => { root.clear-notifications(); }
-                        }
-                    }
-                    CarouselPage {
-                        page-index: 3;
+                    UtilityPages {
+                        expanded: root.is-expanded;
                         width: 100%; height: 100%;
-                        active-page: root.expanded-page;
-                        motion-enabled: root.carousel-motion-enabled;
-                        TimerPage { width: 100%; height: 100%; value: root.timer-view; action(action) => { root.timer-action(action); } }
+                        expanded-page: root.expanded-page;
+                        carousel-motion-enabled: root.carousel-motion-enabled;
+                        prayer-name: root.prayer-name;
+                        prayer-alert: root.prayer-alert;
+                        prayer-remaining: root.prayer-remaining;
+                        interval-progress: root.interval-progress;
+                        day-progress: root.day-progress;
+                        prayer-location: root.prayer-location;
+                        prayer-timezone: root.prayer-timezone;
+                        prayer-locating: root.prayer-locating;
+                        prayer-schedule: root.prayer-schedule;
+                        notification-rows: root.notification-rows;
+                        notification-count: root.notification-count;
+                        timer-view: root.timer-view;
+                        timer-action(a) => { root.timer-action(a); }
+                        clear-notifications => { root.clear-notifications(); }
+                        relocate-prayer => { root.relocate-prayer(); }
                     }
-                    SettingsLayer {
+                    MediaPanels {
                         width: 100%; height: 100%;
-                        open: root.media-settings-open;
-                        SourcePicker {
-                            width: 100%; height: 100%;
-                            sources: root.media-sources;
-                            selected-id: root.selected-source-id;
-                            volume-level: root.volume-level;
-                            volume-muted: root.volume-muted;
-                            select-source(id) => { root.select-media-source(id); root.show-settings(0); }
-                            set-volume(value) => { root.set-volume(value); }
-                            toggle-mute => { root.toggle-mute(); }
-                            close => { root.show-settings(0); }
-                        }
-                    }
-                    SettingsLayer {
-                        width: 100%; height: 100%;
-                        open: root.lyrics-settings-open;
-                        LyricsSourcePicker {
-                            width: 100%; height: 100%;
-                            selected: root.lyrics-source;
-                            resolved: root.resolved-lyrics-source;
-                            importing: root.lyrics-import-busy;
-                            import-message: root.lyrics-import-message;
-                            track: root.track-title;
-                            has-track: root.track-title != "" && root.track-title != "No Media Playing";
-                            select(source) => { root.select-lyrics-source(source); }
-                            import-lrc => { root.import-lyrics(); }
-                            close => { root.show-settings(0); }
-                        }
+                        media-settings-open: root.media-settings-open; lyrics-settings-open: root.lyrics-settings-open;
+                        media-sources: root.media-sources; selected-source-id: root.selected-source-id;
+                        volume-level: root.volume-level; volume-muted: root.volume-muted;
+                        lyrics-source: root.lyrics-source; resolved-lyrics-source: root.resolved-lyrics-source;
+                        lyrics-import-busy: root.lyrics-import-busy; lyrics-import-message: root.lyrics-import-message; track-title: root.track-title;
+                        select-media-source(id) => { root.select-media-source(id); }
+                        set-volume(v) => { root.set-volume(v); }
+                        toggle-mute => { root.toggle-mute(); }
+                        select-lyrics-source(id) => { root.select-lyrics-source(id); }
+                        import-lyrics => { root.import-lyrics(); }
+                        close => { root.show-settings(0); }
                     }
                 }
+                FeatureMenu {
+                    x: 20px; y: 31px; width: parent.width - 40px; height: 156px;
+                    visible: root.menu-open;
+                    pages: root.pages;
+                    choose(id) => { root.expanded-page = id; root.page-changed(id); root.menu-open = false; }
+                    close => { root.menu-open = false; }
+                    preferences => { root.menu-open = false; root.desktop(); }
+                }
+                for dir in [-1,1]: Rectangle {
+                    x: dir == -1 ? 3px : parent.width - 18px; y: 84px;
+                    width: 15px; height: 15px; border-radius: 8px;
+                    visible: !root.menu-open && !root.settings-open && page-switcher.page-count > 1;
+                    background: arrow.has-hover ? #48484b : #1b1b1e;
+                    Image { width: 10px; height: 10px; source: dir == -1 ? @image-url("../assets/icons/chevron-left.svg") : @image-url("../assets/icons/chevron-right.svg"); colorize: #c7c7cb; }
+                    arrow := TouchArea { mouse-cursor: pointer; clicked => { page-switcher.step(dir); } }
+                }
                 page-switcher := PageSwitcher {
+                    pages: root.pages;
                     opacity: root.settings-open ? 0.0 : 1.0;
                     visible: self.opacity > 0.01;
                     animate opacity { duration: 140ms; easing: ease-out; }
                     x: (parent.width - self.width) / 2;
                     y: root.expanded-height - self.bar-height - self.resting-inset;
                     active-page: root.expanded-page;
-                    interactive: root.is-expanded && !root.settings-open;
+                    interactive: root.is-expanded && !root.settings-open && !root.menu-open;
                     motion-enabled: root.carousel-motion-enabled;
                     set-page(page) => {
                         if (root.expanded-page != page) {

@@ -27,6 +27,7 @@ pub(crate) struct SystemStatusCache {
     pub is_charging: Option<bool>,
     pub prayer_countdown: String,
     pub prayer_next_name: String,
+    prayer_due: Option<std::time::Instant>,
     pub prayer_location_key: String,
 }
 
@@ -120,8 +121,8 @@ pub(crate) fn apply_prayer_location_labels(window: &MainWindow, cfg: &AppConfig)
     window.set_prayer_timezone(prayer::timezone_full_label(cfg.timezone_offset).into());
 }
 
-pub(crate) fn push_prayer_schedule(window: &MainWindow, geo: GeoLocation) {
-    let (p_status, schedule_items) = prayer::get_current_prayer_status(geo);
+pub(crate) fn push_prayer_schedule(window: &MainWindow, geo: GeoLocation, manual: &str) {
+    let (p_status, schedule_items) = prayer::get_current_prayer_status(geo, manual);
     window.set_prayer_name(p_status.next_name.into());
     window.set_prayer_countdown(p_status.countdown_str.into());
     window.set_prayer_alert(p_status.is_alert);
@@ -155,6 +156,20 @@ pub(crate) fn update_system_status(
         window.set_battery_arc_path(platform::get_battery_arc_path(pct).into());
     }
     if cache.is_charging != Some(status.is_charging) {
+        if cache.is_charging.is_some() {
+            super::desktop::indicate(
+                window,
+                format!(
+                    "{}  {}%",
+                    if status.is_charging {
+                        "Mengisi daya"
+                    } else {
+                        "Baterai"
+                    },
+                    status.battery_pct
+                ),
+            );
+        }
         cache.is_charging = Some(status.is_charging);
         window.set_is_charging(status.is_charging);
     }
@@ -163,11 +178,36 @@ pub(crate) fn update_system_status(
         let cfg = shared_cfg.lock().map(|g| g.clone()).unwrap_or_default();
         let geo = geo_from_config(&cfg);
         let loc_key = format!(
-            "{:.4},{:.4},{:.2},{}",
-            cfg.latitude, cfg.longitude, cfg.timezone_offset, cfg.location_name
+            "{:.4},{:.4},{:.2},{},{}",
+            cfg.latitude,
+            cfg.longitude,
+            cfg.timezone_offset,
+            cfg.location_name,
+            cfg.desktop.prayer_times
         );
 
-        let (p_status, schedule_items) = prayer::get_current_prayer_status(geo);
+        let (p_status, schedule_items) =
+            prayer::get_current_prayer_status(geo, &cfg.desktop.prayer_times);
+        if window.get_prayer_remaining() != p_status.seconds_remaining as i32 {
+            window.set_prayer_remaining(p_status.seconds_remaining as i32);
+            window.set_interval_progress(p_status.interval_progress);
+            window.set_day_progress(p_status.day_progress);
+        }
+        let now = std::time::Instant::now();
+        if cache.prayer_location_key == loc_key
+            && cache.prayer_next_name == p_status.current_name
+            && p_status.current_name != "Terbit"
+            && cache.prayer_due.is_some_and(|due| {
+                now.saturating_duration_since(due).as_secs() <= 10
+                    && due.saturating_duration_since(now).as_secs() <= 10
+            })
+            && !window.get_quiet_mode()
+            && !cfg.desktop.adhan.is_empty()
+        {
+            play_adhan(cfg.desktop.adhan.clone());
+        }
+        cache.prayer_due =
+            Some(now + std::time::Duration::from_secs(p_status.seconds_remaining as u64));
         if cache.prayer_countdown != p_status.countdown_str
             || cache.prayer_next_name != p_status.next_name
             || cache.prayer_location_key != loc_key
@@ -195,6 +235,28 @@ pub(crate) fn update_system_status(
     }
 }
 
+fn play_adhan(path: String) {
+    #[cfg(windows)]
+    thread::spawn(move || {
+        use windows_sys::Win32::Media::Audio::{
+            PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT,
+        };
+        let file: Vec<_> = path.encode_utf16().chain([0]).collect();
+        if unsafe {
+            PlaySoundW(
+                file.as_ptr(),
+                std::ptr::null_mut(),
+                SND_FILENAME | SND_NODEFAULT | SND_ASYNC,
+            )
+        } == 0
+        {
+            logging::warn("prayer", "Audio WAV tidak tersedia");
+        }
+    });
+    #[cfg(not(windows))]
+    drop(path);
+}
+
 /// Spawns a single non-blocking background geolocation lookup (debounced via `in_flight`).
 ///
 /// Updates [`AppConfig`] on disk and immediately refreshes the Slint prayer card when resolved.
@@ -220,6 +282,10 @@ pub(crate) fn spawn_location_lookup(
 
         if let Some(loc) = detected {
             persist_config(&shared_cfg, |c| {
+                if c.desktop.manual_location && reason == "startup" {
+                    return;
+                }
+                c.desktop.manual_location = false;
                 c.latitude = loc.geo.latitude;
                 c.longitude = loc.geo.longitude;
                 c.timezone_offset = loc.geo.timezone_offset;
@@ -236,7 +302,11 @@ pub(crate) fn spawn_location_lookup(
             let updated_cfg = shared_cfg.lock().map(|g| g.clone()).unwrap_or_default();
             let _ = window.upgrade_in_event_loop(move |w| {
                 apply_prayer_location_labels(&w, &updated_cfg);
-                push_prayer_schedule(&w, loc.geo);
+                push_prayer_schedule(
+                    &w,
+                    geo_from_config(&updated_cfg),
+                    &updated_cfg.desktop.prayer_times,
+                );
                 w.set_prayer_locating(false);
             });
         } else {
